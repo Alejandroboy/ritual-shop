@@ -12,8 +12,9 @@ ENV PRISMA_BINARIES_MIRROR=https://registry.npmmirror.com/-/binary/prisma
 ENV SHARP_DIST_BASE_URL=https://npmmirror.com/mirrors/sharp-libvips/
 ENV npm_config_sharp_binary_host=https://npmmirror.com/mirrors/sharp
 ENV npm_config_sharp_libvips_binary_host=https://npmmirror.com/mirrors/sharp-libvips
-ENV npm_config_disturl=https://npmmirror.com/mirrors/node
-ENV NODEJS_ORG_MIRROR=https://npmmirror.com/mirrors/node
+# headers для node-gyp (не unofficial-builds / не github)
+ENV npm_config_disturl=https://cdn.npmmirror.com/binaries/node
+ENV NODEJS_ORG_MIRROR=https://cdn.npmmirror.com/binaries/node
 ENV npm_config_python=/usr/bin/python3
 
 WORKDIR /app
@@ -43,8 +44,8 @@ FROM node:22.22.3-bookworm-slim AS build
 
 ENV PRISMA_ENGINES_MIRROR=https://registry.npmmirror.com/-/binary/prisma
 ENV PRISMA_BINARIES_MIRROR=https://registry.npmmirror.com/-/binary/prisma
-ENV npm_config_disturl=https://npmmirror.com/mirrors/node
-ENV NODEJS_ORG_MIRROR=https://npmmirror.com/mirrors/node
+ENV npm_config_disturl=https://cdn.npmmirror.com/binaries/node
+ENV NODEJS_ORG_MIRROR=https://cdn.npmmirror.com/binaries/node
 
 WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules

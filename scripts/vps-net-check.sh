@@ -5,7 +5,8 @@ set -euo pipefail
 urls=(
   "https://dockerhub.timeweb.cloud/v2/"
   "https://registry.npmmirror.com/"
-  "https://npmmirror.com/mirrors/node/v22.22.3/node-v22.22.3-headers.tar.gz"
+  "https://cdn.npmmirror.com/binaries/node/v22.22.3/node-v22.22.3-headers.tar.gz"
+  "https://npmmirror.com/mirrors/sharp-libvips/"
   "https://registry.npmmirror.com/-/binary/prisma/"
   "https://mirror.yandex.ru/debian/"
   "https://mirrors.aliyun.com/debian/"
