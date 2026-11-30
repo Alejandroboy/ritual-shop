@@ -520,7 +520,31 @@ docker compose -f docker-compose.yml run --rm --no-deps api yarn tsx prisma/seed
 docker compose -f docker-compose.yml up -d
 ```
 
-Если `yarn install` в Docker таймаутится до registry — в Dockerfile’ах api/web уже есть `registry.npmjs.org` и увеличенный `network-timeout`; собирай по одному сервису и с `--progress=plain`.
+### Сборка на NetAngels / VPS с «дырявым» исходящим HTTPS
+
+Типичные симптомы: SSL timeout до `registry-1.docker.io`, `github.com`, `binaries.prisma.sh`, `dl-cdn.alpinelinux.org`, `unofficial-builds.nodejs.org`; `apk add` или `yarn install` висят десятки минут.
+
+1. Проверка, что открыто с VM:
+   ```bash
+   chmod +x scripts/vps-net-check.sh && ./scripts/vps-net-check.sh
+   ```
+2. Docker Hub — зеркало Timeweb в `/etc/docker/daemon.json` (`https://dockerhub.timeweb.cloud`), затем `systemctl restart docker`. Образы `node:*-bookworm-slim` при необходимости:
+   ```bash
+   docker pull dockerhub.timeweb.cloud/library/node:22.22.3-bookworm-slim
+   docker tag dockerhub.timeweb.cloud/library/node:22.22.3-bookworm-slim node:22.22.3-bookworm-slim
+   docker pull dockerhub.timeweb.cloud/library/node:22-bookworm-slim
+   docker tag dockerhub.timeweb.cloud/library/node:22-bookworm-slim node:22-bookworm-slim
+   ```
+3. Dockerfile api/web уже на **Debian bookworm-slim** (не Alpine), npm → `registry.npmmirror.com`, apt → `mirror.yandex.ru`, Prisma/sharp binaries → npmmirror.
+   ```bash
+   docker compose -f docker-compose.yml build --progress=plain --no-cache api
+   docker compose -f docker-compose.yml build --progress=plain --no-cache web
+   ```
+   Если Yandex apt мёртв, а Aliyun жив:
+   ```bash
+   docker compose build --build-arg APT_MIRROR=mirrors.aliyun.com --no-cache api
+   ```
+4. Если **и debian-зеркала FAIL** в `vps-net-check` — на этой VM собрать нельзя. Собери api/web на машине с нормальной сетью, `docker save … | gzip`, на VPS `docker load`, затем `compose up` без build.
 
 ### 2.6. Первый администратор
 
