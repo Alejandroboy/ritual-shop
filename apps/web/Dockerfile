@@ -1,8 +1,14 @@
 FROM node:22-alpine AS build
 WORKDIR /app
+
+RUN apk add --no-cache python3 make g++
+
+ENV npm_config_sharp_binary_host=https://npmmirror.com/mirrors/sharp
+ENV npm_config_sharp_libvips_binary_host=https://npmmirror.com/mirrors/sharp-libvips
+
 COPY package.json yarn.lock ./
 
-RUN yarn install --non-interactive
+RUN yarn install --non-interactive --network-timeout 600000
 
 RUN test -x node_modules/.bin/next || (ls -la node_modules/.bin; echo "NO next" && exit 1)
 
@@ -16,7 +22,6 @@ RUN yarn install --production --ignore-scripts --prefer-offline
 FROM node:22-alpine
 WORKDIR /app
 
-WORKDIR /app
 ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
