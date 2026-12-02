@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { PrismaClient, Role } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
 
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -16,9 +16,14 @@ const prisma = new PrismaClient({
 });
 
 async function main() {
-  const email = process.env.ADMIN_EMAIL ?? 'shepardhero@gmail.com';
-  const password =
-    process.env.ADMIN_PASSWORD ?? '6a3eb8a0-8983-4932-9eae-6c5d10acbee8';
+  const email = process.env.ADMIN_EMAIL;
+  const password = process.env.ADMIN_PASSWORD;
+  if (!email || !password) {
+    throw new Error('ADMIN_EMAIL and ADMIN_PASSWORD are required');
+  }
+  if (password.length < 12) {
+    throw new Error('ADMIN_PASSWORD must be at least 12 characters');
+  }
 
   const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
 
