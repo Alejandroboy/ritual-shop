@@ -2,17 +2,17 @@
 
 Стек: Nest API (`:3001`, префикс `/api`) · Next.js web (`:3000`) · PostgreSQL 16 · Redis 7 · Caddy (TLS).
 
-| Окружение | Compose | Что запускается |
-| --- | --- | --- |
-| Локально | `docker-compose.development.yml` (`--profile infrastructure`) | Только Postgres, Redis, MailHog. API/web — на хосте |
-| VPS / тест / прод | `docker-compose.yml` | Caddy, db, redis, api, web, MailHog (без публикации портов наружу) |
+| Окружение         | Compose                                                       | Что запускается                                                    |
+| ----------------- | ------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Локально          | `docker-compose.development.yml` (`--profile infrastructure`) | Только Postgres, Redis, MailHog. API/web — на хосте                |
+| VPS / тест / прод | `docker-compose.yml`                                          | Caddy, db, redis, api, web, MailHog (без публикации портов наружу) |
 
-| Задача | Команда |
-| --- | --- |
-| Локальный старт | `yarn dev:up` |
-| Локальная остановка инфры | `yarn dev:down` |
-| Первый деплой на VPS | `./scripts/deploy-bootstrap.sh` |
-| Обновление VPS | `./scripts/deploy-update.sh` |
+| Задача                    | Команда                         |
+| ------------------------- | ------------------------------- |
+| Локальный старт           | `yarn dev:up`                   |
+| Локальная остановка инфры | `yarn dev:down`                 |
+| Первый деплой на VPS      | `./scripts/deploy-bootstrap.sh` |
+| Обновление VPS            | `./scripts/deploy-update.sh`    |
 
 ---
 
