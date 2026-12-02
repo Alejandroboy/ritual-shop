@@ -42,20 +42,6 @@ services:
       timeout: 3s
       retries: 20
 
-  # Optional catch-all SMTP for test stands. Point SMTP_HOST=mailhog SMTP_PORT=1025.
-  # UI is not published; inspect with: docker compose exec mailhog ...
-  mailhog:
-    image: mailhog/mailhog:latest
-    restart: unless-stopped
-    expose:
-      - "1025"
-      - "8025"
-    healthcheck:
-      test: [ "CMD", "nc", "-z", "localhost", "1025" ]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
   api:
     build:
       context: ./apps/api

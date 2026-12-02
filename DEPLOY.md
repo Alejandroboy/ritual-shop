@@ -5,7 +5,7 @@
 | Окружение         | Compose                                                       | Что запускается                                                    |
 | ----------------- | ------------------------------------------------------------- | ------------------------------------------------------------------ |
 | Локально          | `docker-compose.development.yml` (`--profile infrastructure`) | Только Postgres, Redis, MailHog. API/web — на хосте                |
-| VPS / тест / прод | `docker-compose.yml`                                          | Caddy, db, redis, api, web, MailHog (без публикации портов наружу) |
+| VPS / тест / прод | `docker-compose.yml`                                          | Caddy, db, redis, api, web (порты наружу только у Caddy)           |
 
 | Задача                    | Команда                         |
 | ------------------------- | ------------------------------- |
@@ -72,13 +72,15 @@ cp apps/web/.env.example apps/web/.env.local
 
 В `.env` обязательно: `POSTGRES_*`, `PUBLIC_WEB_URL=https://<домен>`, `JWT_SECRET` (≥32), `ADMIN_EMAIL`, S3, MoySklad, DaData, Telegram, `SMTP_HOST`.
 
-Для тестового стенда с MailHog из compose:
+На VPS MailHog нет. Для теста без почтового сервера:
 
 ```env
-SMTP_HOST=mailhog
+MAIL_MODE=json
+SMTP_HOST=127.0.0.1
 SMTP_PORT=1025
-MAIL_MODE=smtp
 ```
+
+Письма не уходят наружу — nodemailer пишет JSON в логи API. Для реальной почты задай `MAIL_MODE=smtp` и свой SMTP.
 
 `apps/web/.env.local` для Docker:
 
@@ -148,5 +150,5 @@ curl -fsS https://<домен>/api/health
 Internet → :80/:443 Caddy
               ├─ /api/*  → api:3001
               └─ /*      → web:3000
-api → db:5432, redis:6379, S3, MoySklad, DaData, Telegram, SMTP (или mailhog:1025)
+api → db:5432, redis:6379, S3, MoySklad, DaData, Telegram, SMTP (или MAIL_MODE=json)
 ```

@@ -60,3 +60,6 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # Local DB dumps (may contain personal data)
 db/backups/
 *.dump
+
+# Generated server env (local only)
+.deploy-secrets/
