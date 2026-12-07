@@ -13,6 +13,13 @@ export type CustomerOrder = {
   includedInInvoice: boolean;
   invoiceName: string;
   invoiceId: string;
+  invoice?: {
+    id: string;
+    name: string | null;
+    status: 'UNPAID' | 'PARTIAL' | 'PAID';
+    totalMinor: number;
+    paidMinor: number;
+  } | null;
   id: string;
   orderStatus: string;
   totalMinor: number;

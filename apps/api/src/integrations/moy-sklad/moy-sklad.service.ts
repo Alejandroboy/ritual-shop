@@ -23,12 +23,31 @@ type AssortmentResolved = {
   name?: string;
 };
 
+type InvoicePositionInput = {
+  sku: string;
+  qty?: number;
+  priceMinor?: number;
+  description?: string;
+  label?: string;
+  orderId?: string;
+  orderNumber?: string;
+};
+
+type MsInvoicePosition = {
+  id: string;
+  quantity?: number;
+  price?: number;
+  description?: string | null;
+  assortment?: { meta?: MsMeta; name?: string };
+};
+
 @Injectable()
 export class MoySkladService {
   private readonly http: AxiosInstance;
   private readonly baseUrl = 'https://api.moysklad.ru/api/remap/1.2';
   private organizationIdPromise?: Promise<string>;
   private readonly assortmentCache = new Map<string, AssortmentResolved>();
+  private readonly orderIdMarkerRe = /\[orderId:([^\]]+)\]/;
 
   constructor(private readonly prismaService: PrismaService) {
     const token = process.env.MOYSKLAD_TOKEN;
@@ -208,34 +227,127 @@ export class MoySkladService {
     return ret;
   }
 
-  async createInvoiceOut(input: {
-    counterpartyId: string;
-    orderIds: string[];
-    positions: Array<{
-      sku: string;
-      qty?: number;
-      priceMinor?: number;
-      description?: string;
-      label?: string;
-    }>;
-    invoiceDescription?: string;
-  }) {
-    const organizationId = await this.getOrganizationId();
+  private buildPositionDescription(orderNumber: string, orderId: string) {
+    return `Заказ ${orderNumber} [orderId:${orderId}]`;
+  }
 
-    const msPositions = await this.mapLimit(input.positions, 6, async (p) => {
+  private parseOrderIdFromDescription(
+    description?: string | null,
+  ): string | null {
+    if (!description) return null;
+    const m = description.match(this.orderIdMarkerRe);
+    return m?.[1] ?? null;
+  }
+
+  private positionMatchesOrder(
+    description: string | null | undefined,
+    order: { id: string; orderNumber: string | null },
+  ): boolean {
+    const fromMarker = this.parseOrderIdFromDescription(description);
+    if (fromMarker) return fromMarker === order.id;
+    if (!description || !order.orderNumber) return false;
+    return (
+      description === `Заказ ${order.orderNumber}` ||
+      description.includes(`Заказ ${order.orderNumber}`)
+    );
+  }
+
+  private resolvePositionDescription(
+    p: InvoicePositionInput,
+  ): string | undefined {
+    if (p.orderId) {
+      const orderNumber = p.orderNumber?.trim() || p.orderId;
+      return this.buildPositionDescription(orderNumber, p.orderId);
+    }
+    return p.description;
+  }
+
+  private assertInvoiceMutable(
+    status: string,
+    action: 'add' | 'remove' | 'patch',
+  ) {
+    if (status === 'PAID') {
+      throw new BadRequestException(
+        'Оплаченный счёт нельзя редактировать. Создайте новый.',
+      );
+    }
+    if (status === 'PARTIAL' && action === 'remove') {
+      throw new BadRequestException(
+        'Из частично оплаченного счёта нельзя убирать позиции.',
+      );
+    }
+  }
+
+  private async buildMsPositions(positions: InvoicePositionInput[]) {
+    return this.mapLimit(positions, 6, async (p) => {
       const a = await this.resolveAssortmentMetaBySku(p.sku);
-
       const price =
         (typeof p.priceMinor === 'number' ? p.priceMinor : undefined) ??
         (typeof a.price === 'number' ? a.price : undefined);
+      const description = this.resolvePositionDescription(p);
 
       return {
         quantity: p.qty ?? 1,
         ...(typeof price === 'number' ? { price } : {}),
         assortment: { meta: a.meta },
-        ...(p.description ? { description: p.description } : {}),
+        ...(description ? { description } : {}),
       };
     });
+  }
+
+  private async listInvoicePositions(
+    invoiceId: string,
+  ): Promise<MsInvoicePosition[]> {
+    const res = await this.http.get(
+      `/entity/invoiceout/${invoiceId}/positions`,
+      {
+        params: { limit: 1000 },
+        headers: { Accept: 'application/json;charset=utf-8' },
+      },
+    );
+    return (res.data?.rows ?? []) as MsInvoicePosition[];
+  }
+
+  private async clearOrderInvoicePublication(orderIds: string[]) {
+    if (!orderIds.length) return;
+    await this.prismaService.order.updateMany({
+      where: { id: { in: orderIds } },
+      data: { invoicePublicationHtmlUrl: null },
+    });
+  }
+
+  private async refreshInvoiceDescription(invoiceId: string) {
+    const orders = await this.prismaService.order.findMany({
+      where: { invoiceId },
+      select: { orderNumber: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    const numbers = orders
+      .map((o) => o.orderNumber)
+      .filter((n): n is string => !!n);
+    const description = numbers.length ? `Заказы: ${numbers.join(', ')}` : null;
+
+    await this.http.put(
+      `/entity/invoiceout/${invoiceId}`,
+      { description },
+      { headers: { 'Content-Type': 'application/json' } },
+    );
+
+    await this.prismaService.invoice.update({
+      where: { id: invoiceId },
+      data: { description },
+    });
+  }
+
+  async createInvoiceOut(input: {
+    counterpartyId: string;
+    orderIds: string[];
+    positions: InvoicePositionInput[];
+    invoiceDescription?: string;
+  }) {
+    const organizationId = await this.getOrganizationId();
+
+    const msPositions = await this.buildMsPositions(input.positions);
 
     const payload = {
       organization: this.meta(
@@ -340,6 +452,210 @@ export class MoySkladService {
       throw new Error(`Moysklad: invoiceout ${invoiceId} not found`);
     }
     return res.data;
+  }
+
+  async getInvoiceDetail(invoiceId: string) {
+    const local = await this.prismaService.invoice.findUnique({
+      where: { id: invoiceId },
+      include: {
+        orders: {
+          select: {
+            id: true,
+            orderNumber: true,
+            includedInInvoice: true,
+            invoicePublicationHtmlUrl: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    if (!local) {
+      throw new NotFoundException(`Invoice ${invoiceId} not found`);
+    }
+
+    const positions = await this.listInvoicePositions(invoiceId);
+
+    return {
+      ...local,
+      positions: positions.map((p) => ({
+        id: p.id,
+        quantity: p.quantity ?? 1,
+        price: p.price ?? null,
+        description: p.description ?? null,
+        orderId: this.parseOrderIdFromDescription(p.description),
+        assortmentName: p.assortment?.name ?? null,
+      })),
+      editable: local.status !== 'PAID',
+      canRemoveOrders: local.status === 'UNPAID',
+    };
+  }
+
+  async addOrdersToInvoice(
+    invoiceId: string,
+    input: {
+      orderIds: string[];
+      positions: InvoicePositionInput[];
+    },
+  ) {
+    if (!input.orderIds?.length) {
+      throw new BadRequestException('orderIds is required');
+    }
+    if (!input.positions?.length) {
+      throw new BadRequestException('positions is required');
+    }
+
+    const invoice = await this.prismaService.invoice.findUnique({
+      where: { id: invoiceId },
+      select: { id: true, status: true, name: true },
+    });
+    if (!invoice) throw new NotFoundException(`Invoice ${invoiceId} not found`);
+    this.assertInvoiceMutable(invoice.status, 'add');
+
+    const orders = await this.prismaService.order.findMany({
+      where: { id: { in: input.orderIds } },
+      select: {
+        id: true,
+        orderNumber: true,
+        includedInInvoice: true,
+        invoiceId: true,
+      },
+    });
+
+    if (orders.length !== input.orderIds.length) {
+      throw new BadRequestException('Some orders were not found');
+    }
+
+    const blocked = orders.filter(
+      (o) => o.includedInInvoice && o.invoiceId && o.invoiceId !== invoiceId,
+    );
+    if (blocked.length) {
+      throw new BadRequestException(
+        `Заказы уже в другом счёте: ${blocked
+          .map((o) => o.orderNumber ?? o.id)
+          .join(', ')}`,
+      );
+    }
+
+    const alreadyOnInvoice = orders.filter((o) => o.invoiceId === invoiceId);
+    const freshOrderIds = orders
+      .filter((o) => o.invoiceId !== invoiceId)
+      .map((o) => o.id);
+
+    if (!freshOrderIds.length && alreadyOnInvoice.length === orders.length) {
+      throw new BadRequestException('Все выбранные заказы уже в этом счёте');
+    }
+
+    const msPositions = await this.buildMsPositions(input.positions);
+    await this.http.post(
+      `/entity/invoiceout/${invoiceId}/positions`,
+      msPositions,
+      { headers: { 'Content-Type': 'application/json' } },
+    );
+
+    if (freshOrderIds.length) {
+      await this.prismaService.order.updateMany({
+        where: { id: { in: freshOrderIds } },
+        data: {
+          includedInInvoice: true,
+          invoiceId,
+          invoiceName: invoice.name,
+          invoicePublicationHtmlUrl: null,
+        },
+      });
+    }
+
+    const allTouched = Array.from(
+      new Set([...freshOrderIds, ...alreadyOnInvoice.map((o) => o.id)]),
+    );
+    await this.clearOrderInvoicePublication(allTouched);
+    await this.refreshInvoiceDescription(invoiceId);
+    return this.syncInvoiceById(invoiceId);
+  }
+
+  async removeOrdersFromInvoice(invoiceId: string, orderIds: string[]) {
+    if (!orderIds?.length) {
+      throw new BadRequestException('orderIds is required');
+    }
+
+    const invoice = await this.prismaService.invoice.findUnique({
+      where: { id: invoiceId },
+      select: { id: true, status: true },
+    });
+    if (!invoice) throw new NotFoundException(`Invoice ${invoiceId} not found`);
+    this.assertInvoiceMutable(invoice.status, 'remove');
+
+    const orders = await this.prismaService.order.findMany({
+      where: { id: { in: orderIds }, invoiceId },
+      select: { id: true, orderNumber: true },
+    });
+
+    if (!orders.length) {
+      throw new BadRequestException('Нет заказов этого счёта для удаления');
+    }
+
+    const positions = await this.listInvoicePositions(invoiceId);
+    const toDelete = positions.filter((p) =>
+      orders.some((o) => this.positionMatchesOrder(p.description, o)),
+    );
+
+    if (!toDelete.length) {
+      throw new BadRequestException(
+        'В МойСклад не найдены позиции выбранных заказов',
+      );
+    }
+
+    await this.mapLimit(toDelete, 4, async (p) => {
+      await this.http.delete(
+        `/entity/invoiceout/${invoiceId}/positions/${p.id}`,
+      );
+    });
+
+    const removedIds = orders.map((o) => o.id);
+    await this.prismaService.order.updateMany({
+      where: { id: { in: removedIds } },
+      data: {
+        includedInInvoice: false,
+        invoiceId: null,
+        invoiceName: null,
+        invoicePublicationHtmlUrl: null,
+      },
+    });
+
+    await this.refreshInvoiceDescription(invoiceId);
+    return this.syncInvoiceById(invoiceId);
+  }
+
+  async patchInvoiceOut(invoiceId: string, input: { description?: string }) {
+    const invoice = await this.prismaService.invoice.findUnique({
+      where: { id: invoiceId },
+      select: { id: true, status: true },
+    });
+    if (!invoice) throw new NotFoundException(`Invoice ${invoiceId} not found`);
+    this.assertInvoiceMutable(invoice.status, 'patch');
+
+    if (typeof input.description === 'string') {
+      await this.http.put(
+        `/entity/invoiceout/${invoiceId}`,
+        { description: input.description },
+        { headers: { 'Content-Type': 'application/json' } },
+      );
+      await this.prismaService.invoice.update({
+        where: { id: invoiceId },
+        data: { description: input.description },
+      });
+      await this.clearOrderInvoicePublication(
+        (
+          await this.prismaService.order.findMany({
+            where: { invoiceId },
+            select: { id: true },
+          })
+        ).map((o) => o.id),
+      );
+    }
+
+    return this.syncInvoiceById(invoiceId);
   }
 
   async getOrCreateOrderInvoicePublicationHtmlUrl(

@@ -127,11 +127,62 @@ function InvoicePageInner() {
   >([]);
   const [ordersIds, setOrdersIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [activeInvoiceId, setActiveInvoiceId] = useState<string | null>(null);
 
   const user = data?.user;
   const orders: CustomerOrder[] = ordersData?.items ?? [];
   const counterpartyId =
     user?.kontragentId ?? user?.moyskladCounterpartyId ?? null;
+
+  const activeInvoiceMeta = useMemo(() => {
+    if (!activeInvoiceId) return null;
+    const hit = orders.find((o) => o.invoiceId === activeInvoiceId);
+    return hit?.invoice
+      ? {
+          id: activeInvoiceId,
+          name: hit.invoice.name ?? hit.invoiceName ?? activeInvoiceId,
+          status: hit.invoice.status,
+          totalMinor: hit.invoice.totalMinor,
+          paidMinor: hit.invoice.paidMinor,
+        }
+      : {
+          id: activeInvoiceId,
+          name: hit?.invoiceName ?? activeInvoiceId,
+          status: 'UNPAID' as const,
+          totalMinor: 0,
+          paidMinor: 0,
+        };
+  }, [activeInvoiceId, orders]);
+
+  const selectedFreeOrderIds = useMemo(
+    () =>
+      ordersIds.filter((id) => {
+        const o = orders.find((x) => x.id === id);
+        return o && !o.includedInInvoice;
+      }),
+    [ordersIds, orders],
+  );
+
+  const selectedInvoiceOrderIds = useMemo(
+    () =>
+      ordersIds.filter((id) => {
+        const o = orders.find((x) => x.id === id);
+        return (
+          !!o?.includedInInvoice &&
+          !!activeInvoiceId &&
+          o.invoiceId === activeInvoiceId
+        );
+      }),
+    [ordersIds, orders, activeInvoiceId],
+  );
+
+  function clearSelection() {
+    setSelected({});
+    setPositions([]);
+    setOrdersIds([]);
+    setExtraByOrderId({});
+    setSelectValueByOrderId({});
+  }
 
   function goToPage(page: number) {
     const params = new URLSearchParams(sp.toString());
@@ -148,6 +199,25 @@ function InvoicePageInner() {
 
   const toggleOrder = (order: CustomerOrder, checked: boolean) => {
     const orderId = order.id;
+    const onActiveInvoice =
+      !!activeInvoiceId && order.invoiceId === activeInvoiceId;
+
+    if (order.includedInInvoice && !onActiveInvoice) {
+      return;
+    }
+
+    if (onActiveInvoice) {
+      setSelected((s) => ({ ...s, [orderId]: checked }));
+      setOrdersIds((prev) =>
+        checked
+          ? prev.includes(orderId)
+            ? prev
+            : [...prev, orderId]
+          : prev.filter((x) => x !== orderId),
+      );
+      return;
+    }
+
     const sku = getOrderSku(order);
     const price = getOrderPrice(order);
     if (!sku || price == null) {
@@ -169,6 +239,11 @@ function InvoicePageInner() {
     } else {
       setPositions((prev) => prev.filter((p) => p.orderId !== orderId));
       setOrdersIds((prev) => prev.filter((x) => x !== orderId));
+      setExtraByOrderId((prev) => {
+        const next = { ...prev };
+        delete next[orderId];
+        return next;
+      });
     }
   };
 
@@ -233,6 +308,45 @@ function InvoicePageInner() {
     }
   }
 
+  function buildPositionsPayload(orderIdList: string[]) {
+    const freePositions = positions.filter((p) =>
+      orderIdList.includes(p.orderId),
+    );
+    const extras = extraPositions.filter((p) =>
+      orderIdList.includes(p.orderId),
+    );
+    return [
+      ...freePositions.map((p) => ({
+        sku: p.sku,
+        qty: 1,
+        priceMinor: p.priceMinor,
+        orderId: p.orderId,
+        orderNumber: p.orderNumber,
+        description: `Заказ ${p.orderNumber}`,
+        label: `Заказ ${p.orderNumber}`,
+      })),
+      ...extras.map((p) => ({
+        sku: p.sku,
+        qty: p.qty,
+        orderId: p.orderId,
+        orderNumber: p.orderNumber,
+        description: `Заказ ${p.orderNumber}`,
+        label: `Заказ ${p.orderNumber}`,
+      })),
+    ];
+  }
+
+  async function parseApiError(res: Response, fallback: string) {
+    const text = await res.text();
+    const json = text ? safeJson(text) : null;
+    const msg =
+      (json as any)?.message ??
+      (json as any)?.details?.message ??
+      text ??
+      fallback;
+    return Array.isArray(msg) ? msg.join(', ') : String(msg);
+  }
+
   const createInvoice = async () => {
     if (!counterpartyId) {
       alert(
@@ -240,16 +354,18 @@ function InvoicePageInner() {
       );
       return;
     }
-    if (ordersIds.length === 0 || positions.length === 0) {
+    if (selectedFreeOrderIds.length === 0) {
+      alert('Выберите заказы без счёта');
+      return;
+    }
+    const payloadPositions = buildPositionsPayload(selectedFreeOrderIds);
+    if (!payloadPositions.length) {
       alert('Ничего не выбрано');
       return;
     }
     setBusy(true);
-    const orderNumberByOrderId = new Map(
-      positions.map((p) => [p.orderId, p.orderNumber]),
-    );
-    const selectedOrderNumbers = ordersIds
-      .map((oid) => orderNumberByOrderId.get(oid) ?? oid)
+    const selectedOrderNumbers = selectedFreeOrderIds
+      .map((oid) => orderNumberById.get(oid) ?? oid)
       .filter(Boolean);
     try {
       const res = await adminApiFetch('/api/moy-sklad/invoiceout', {
@@ -257,47 +373,115 @@ function InvoicePageInner() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           counterpartyId,
-          orderIds: ordersIds,
+          orderIds: selectedFreeOrderIds,
           invoiceDescription: `Заказы: ${selectedOrderNumbers.join(', ')}`,
-          positions: [
-            ...positions.map((p) => ({
-              sku: p.sku,
-              qty: 1,
-              priceMinor: p.priceMinor,
-              description: `Заказ ${p.orderNumber}`,
-              label: `Заказ ${p.orderNumber}`,
-            })),
-            ...extraPositions.map((p) => ({
-              sku: p.sku,
-              qty: p.qty,
-              description: `Заказ ${p.orderNumber}`,
-              label: `Заказ ${p.orderNumber}`,
-            })),
-          ],
+          positions: payloadPositions,
         }),
       });
-      const text = await res.text();
-      const json = text ? safeJson(text) : null;
       if (!res.ok) {
-        const msg =
-          (json as any)?.message ??
-          (json as any)?.details?.message ??
-          text ??
-          'invoiceout failed';
-        throw new Error(Array.isArray(msg) ? msg.join(', ') : String(msg));
+        throw new Error(await parseApiError(res, 'invoiceout failed'));
       }
+      const json = safeJson(await res.text());
+      const createdId = (json as any)?.id as string | undefined;
       alert(
-        `Счёт создан: ${(json as any)?.name ?? (json as any)?.number ?? (json as any)?.id ?? ''}`,
+        `Счёт создан: ${(json as any)?.name ?? (json as any)?.number ?? createdId ?? ''}`,
       );
+      if (createdId) setActiveInvoiceId(createdId);
       await mutateOrders();
-      setSelected({});
-      setPositions([]);
-      setOrdersIds([]);
-      setExtraByOrderId({});
-      setSelectValueByOrderId({});
+      clearSelection();
     } catch (e: any) {
       console.error(e);
       alert(e?.message ?? 'Ошибка создания счёта');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addToActiveInvoice = async () => {
+    if (!activeInvoiceId) {
+      alert('Сначала выберите счёт для редактирования');
+      return;
+    }
+    if (activeInvoiceMeta?.status === 'PAID') {
+      alert('Оплаченный счёт нельзя редактировать');
+      return;
+    }
+    if (selectedFreeOrderIds.length === 0) {
+      alert('Выберите заказы без счёта');
+      return;
+    }
+    const payloadPositions = buildPositionsPayload(selectedFreeOrderIds);
+    if (!payloadPositions.length) {
+      alert('Нет позиций для добавления');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await adminApiFetch(
+        `/api/moy-sklad/invoiceout/${activeInvoiceId}/add-orders`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderIds: selectedFreeOrderIds,
+            positions: payloadPositions,
+          }),
+        },
+      );
+      if (!res.ok) {
+        throw new Error(await parseApiError(res, 'add-orders failed'));
+      }
+      const json = safeJson(await res.text());
+      alert(
+        `Добавлено в счёт №${(json as any)?.name ?? activeInvoiceMeta?.name ?? ''}`,
+      );
+      await mutateOrders();
+      clearSelection();
+    } catch (e: any) {
+      console.error(e);
+      alert(e?.message ?? 'Ошибка добавления в счёт');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeFromActiveInvoice = async () => {
+    if (!activeInvoiceId) {
+      alert('Сначала выберите счёт для редактирования');
+      return;
+    }
+    if (activeInvoiceMeta?.status !== 'UNPAID') {
+      alert('Убирать заказы можно только из неоплаченного счёта');
+      return;
+    }
+    if (selectedInvoiceOrderIds.length === 0) {
+      alert('Выберите заказы этого счёта');
+      return;
+    }
+    if (
+      !confirm(`Убрать из счёта ${selectedInvoiceOrderIds.length} заказ(ов)?`)
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await adminApiFetch(
+        `/api/moy-sklad/invoiceout/${activeInvoiceId}/remove-orders`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderIds: selectedInvoiceOrderIds }),
+        },
+      );
+      if (!res.ok) {
+        throw new Error(await parseApiError(res, 'remove-orders failed'));
+      }
+      alert('Заказы убраны из счёта');
+      await mutateOrders();
+      clearSelection();
+    } catch (e: any) {
+      console.error(e);
+      alert(e?.message ?? 'Ошибка удаления из счёта');
     } finally {
       setBusy(false);
     }
@@ -393,13 +577,66 @@ function InvoicePageInner() {
         )}
       </div>
 
-      <div className="flex items-center gap-3 mb-4">
+      {activeInvoiceMeta && (
+        <div className="mb-4 border rounded-md px-4 py-3 bg-[#f8f8f8]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="font-semibold">
+                Редактирование счёта №{activeInvoiceMeta.name}
+              </div>
+              <div className="text-sm text-gray-600">
+                Статус: {activeInvoiceMeta.status}
+                {activeInvoiceMeta.totalMinor > 0 &&
+                  ` · ${(activeInvoiceMeta.totalMinor / 100).toLocaleString('ru-RU')} руб`}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="border rounded-md px-3 py-2 bg-white cursor-pointer"
+              onClick={() => {
+                setActiveInvoiceId(null);
+                clearSelection();
+              }}
+            >
+              Закрыть
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 mb-4">
         <button
           onClick={createInvoice}
-          disabled={busy || ordersIds.length === 0}
+          disabled={busy || selectedFreeOrderIds.length === 0}
           className="px-4 py-2 rounded-lg bg-black text-white disabled:opacity-50"
         >
-          {busy ? 'Создаю…' : `Создать счёт (${ordersIds.length})`}
+          {busy ? 'Создаю…' : `Создать счёт (${selectedFreeOrderIds.length})`}
+        </button>
+        <button
+          onClick={addToActiveInvoice}
+          disabled={
+            busy ||
+            !activeInvoiceId ||
+            activeInvoiceMeta?.status === 'PAID' ||
+            selectedFreeOrderIds.length === 0
+          }
+          className="px-4 py-2 rounded-lg border bg-white disabled:opacity-50"
+        >
+          Добавить в счёт
+          {activeInvoiceMeta ? ` №${activeInvoiceMeta.name}` : ''} (
+          {selectedFreeOrderIds.length})
+        </button>
+        <button
+          onClick={removeFromActiveInvoice}
+          disabled={
+            busy ||
+            !activeInvoiceId ||
+            activeInvoiceMeta?.status !== 'UNPAID' ||
+            selectedInvoiceOrderIds.length === 0
+          }
+          className="px-4 py-2 rounded-lg border bg-white disabled:opacity-50"
+        >
+          Убрать из счёта ({selectedInvoiceOrderIds.length})
         </button>
       </div>
 
@@ -411,8 +648,13 @@ function InvoicePageInner() {
         const includedInInvoice = order.includedInInvoice;
         const invoiceId = order.invoiceId;
         const invoiceName = order.invoiceName;
+        const invoiceStatus = order.invoice?.status;
         const selectedExtras = extraByOrderId[order.id] ?? {};
-        const isChecked = !!selected[order.id] && !includedInInvoice;
+        const onActiveInvoice =
+          !!activeInvoiceId && invoiceId === activeInvoiceId;
+        const canSelect =
+          !includedInInvoice || (onActiveInvoice && invoiceStatus === 'UNPAID');
+        const isChecked = !!selected[order.id] && canSelect;
         const material = order.items?.template?.material as
           | Material
           | undefined;
@@ -421,7 +663,11 @@ function InvoicePageInner() {
           retouchAssortmentByMaterial[material as Material]?.price;
         return (
           <Fragment key={order.id}>
-            <div className="border rounded-md px-4 py-3 mb-[10px] flex items-start justify-between gap-4">
+            <div
+              className={`border rounded-md px-4 py-3 mb-[10px] flex items-start justify-between gap-4 ${
+                onActiveInvoice ? 'border-black' : ''
+              }`}
+            >
               <div className="min-w-0">
                 <div className="font-semibold">{title}</div>
                 <div>
@@ -463,22 +709,47 @@ function InvoicePageInner() {
                     </div>
                   )}
               </div>
-              <div className="flex flex-col items-end">
-                {includedInInvoice && <p>Добавлен в счет №{invoiceName}</p>}
+              <div className="flex flex-col items-end gap-2">
+                {includedInInvoice && (
+                  <p>
+                    Добавлен в счет №{invoiceName}
+                    {invoiceStatus ? ` (${invoiceStatus})` : ''}
+                  </p>
+                )}
                 {invoiceId ? (
-                  <button
-                    type="button"
-                    onClick={() => getDownloadUrl(order.id!)}
-                    className="border rounded-md px-3 py-2 bg-[#f1f1f1] mt-2 cursor-pointer"
-                  >
-                    Открыть счет
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => getDownloadUrl(order.id!)}
+                      className="border rounded-md px-3 py-2 bg-[#f1f1f1] cursor-pointer"
+                    >
+                      Открыть счет
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveInvoiceId(invoiceId);
+                        clearSelection();
+                      }}
+                      disabled={invoiceStatus === 'PAID'}
+                      className="border rounded-md px-3 py-2 bg-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {onActiveInvoice ? 'Редактируется' : 'Редактировать счёт'}
+                    </button>
+                    {onActiveInvoice && invoiceStatus === 'UNPAID' && (
+                      <input
+                        type="checkbox"
+                        className="mt-1 h-6 w-6 accent-black cursor-pointer"
+                        checked={!!selected[order.id]}
+                        onChange={(e) => toggleOrder(order, e.target.checked)}
+                      />
+                    )}
+                  </>
                 ) : (
                   <input
                     type="checkbox"
-                    className={`mt-2 h-6 w-6 accent-black ${includedInInvoice ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                    className="mt-2 h-6 w-6 accent-black cursor-pointer"
                     checked={selected[order.id] || false}
-                    disabled={includedInInvoice}
                     onChange={(e) => toggleOrder(order, e.target.checked)}
                   />
                 )}
