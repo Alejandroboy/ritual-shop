@@ -110,6 +110,15 @@ export class UsersService {
           includedInInvoice: true,
           invoiceId: true,
           invoiceName: true,
+          invoice: {
+            select: {
+              id: true,
+              name: true,
+              status: true,
+              totalMinor: true,
+              paidMinor: true,
+            },
+          },
           items: {
             include: {
               size: true,
