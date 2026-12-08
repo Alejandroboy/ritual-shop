@@ -65,12 +65,16 @@ describe('PhotoAiProcessor', () => {
       getObject: jest.fn().mockResolvedValue(Buffer.from('original-bytes')),
       makeKey: jest.fn().mockReturnValue('orders/processed-key.png'),
       putObject: jest.fn().mockResolvedValue('orders/processed-key.png'),
-      generateThumb: jest.fn().mockResolvedValue('orders/processed-key_thumb.png'),
+      generateThumb: jest
+        .fn()
+        .mockResolvedValue('orders/processed-key_thumb.png'),
     };
 
     speshu = {
       enabled: true,
-      uploadFile: jest.fn().mockResolvedValue('https://cdn.speshu/original.jpg'),
+      uploadFile: jest
+        .fn()
+        .mockResolvedValue('https://cdn.speshu/original.jpg'),
       writeEnhancementPrompt: jest
         .fn()
         .mockResolvedValue('enhance face details naturally'),
@@ -106,7 +110,9 @@ describe('PhotoAiProcessor', () => {
   });
 
   it('skips when PROCESSED derivative already exists', async () => {
-    prisma.orderItemAsset.findFirst.mockResolvedValueOnce({ id: 'processed-1' });
+    prisma.orderItemAsset.findFirst.mockResolvedValueOnce({
+      id: 'processed-1',
+    });
 
     await processor.process(job());
 
