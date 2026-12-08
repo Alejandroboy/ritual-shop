@@ -195,7 +195,7 @@ export const OrderItem = ({
       {comment && (
         <div className="text-sm text-gray-600">Комментарий:"{comment}"</div>
       )}
-      {pairs.map(({ original, retouches }) => (
+      {pairs.map(({ original, processed = [], retouches }) => (
         <div key={original.id} className="rounded-2xl shadow p-4">
           <div className="mb-2">Оригинал</div>
           <AssetThumb
@@ -210,6 +210,27 @@ export const OrderItem = ({
             primary={original.primary}
             hideDownload
           />
+          {processed.length > 0 && (
+            <>
+              <div className="font-medium mt-3">Обработанное фото</div>
+              <div className="grid grid-cols-2 gap-3 mt-2 mb-[15px]">
+                {processed.map((item) => (
+                  <AssetThumb
+                    key={item.id}
+                    asset={{
+                      id: item.id,
+                      originalName: item.originalName,
+                      contentType: item.contentType,
+                      thumbUrl: item.thumbUrl,
+                      viewUrl: item.viewUrl,
+                    }}
+                    size={140}
+                    primary={item.primary}
+                  />
+                ))}
+              </div>
+            </>
+          )}
           {renderRetouches(retouches)}
         </div>
       ))}

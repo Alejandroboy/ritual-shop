@@ -241,7 +241,7 @@ export function OrderItemsDetails({
           <span className="text-red-500">Ожидание ответа от менеджера</span>
         )}
         <>
-          {pairs.map(({ original, retouches }) => (
+          {pairs.map(({ original, processed = [], retouches }) => (
             <div key={original.id} className="rounded-2xl shadow p-4">
               <div className="mb-2">Оригинал</div>
               <AssetThumb
@@ -253,6 +253,37 @@ export function OrderItemsDetails({
                 size={180}
                 primary={original.primary}
               />
+              {processed.length > 0 && (
+                <>
+                  <div className="font-medium mt-3">Обработанное фото</div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
+                    {processed.map((item) => (
+                      <div key={item.id}>
+                        {item.createdAt && (
+                          <div className="text-xs text-gray-500 mb-1">
+                            {new Date(item.createdAt).toLocaleString('ru-RU', {
+                              year: 'numeric',
+                              month: 'short',
+                              day: 'numeric',
+                              hour: 'numeric',
+                              minute: 'numeric',
+                            })}
+                          </div>
+                        )}
+                        <AssetThumb
+                          asset={{
+                            id: item.id,
+                            originalName: item.originalName,
+                            contentType: item.contentType,
+                          }}
+                          size={140}
+                          primary={item.primary}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
               {data.approveNeeded && data.approvalStage && (
                 <p>{approvalStageLabel(data.approvalStage)}</p>
               )}
