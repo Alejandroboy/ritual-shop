@@ -169,7 +169,8 @@ describe('PhotoAiProcessor', () => {
       'image/jpeg',
     );
     expect(speshu.writeEnhancementPrompt).toHaveBeenCalledWith(
-      'https://cdn.speshu/original.jpg',
+      Buffer.from('original-bytes'),
+      'image/jpeg',
     );
     expect(speshu.enhanceWithGrok).toHaveBeenCalledWith(
       'https://cdn.speshu/original.jpg',

@@ -81,7 +81,7 @@ describe('SpeshuService', () => {
     ).rejects.toThrow('SpeShu storage upload returned no url');
   });
 
-  it('writeEnhancementPrompt returns trimmed Claude content', async () => {
+  it('writeEnhancementPrompt returns trimmed Claude content via base64 image', async () => {
     const service = createService();
     http.post.mockResolvedValue({
       data: {
@@ -89,18 +89,30 @@ describe('SpeshuService', () => {
       },
     });
 
-    const prompt = await service.writeEnhancementPrompt(
-      'https://cdn.speshu/photo.jpg',
-    );
+    const image = Buffer.from('img-bytes');
+    const prompt = await service.writeEnhancementPrompt(image, 'image/jpeg');
 
     expect(prompt).toBe('detailed natural skin pores');
-    expect(http.post).toHaveBeenCalledWith(
-      '/chat/completions',
-      expect.objectContaining({
-        model: expect.stringContaining('claude'),
-        messages: expect.any(Array),
-      }),
-    );
+    expect(http.post).toHaveBeenCalledWith('/chat/completions', {
+      model: expect.stringContaining('claude'),
+      messages: [
+        { role: 'system', content: expect.any(String) },
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: expect.any(String) },
+            {
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: 'image/jpeg',
+                data: image.toString('base64'),
+              },
+            },
+          ],
+        },
+      ],
+    });
   });
 
   it('writeEnhancementPrompt throws on empty Claude content', async () => {
@@ -110,7 +122,7 @@ describe('SpeshuService', () => {
     });
 
     await expect(
-      service.writeEnhancementPrompt('https://cdn.speshu/photo.jpg'),
+      service.writeEnhancementPrompt(Buffer.from('img'), 'image/png'),
     ).rejects.toThrow('Claude returned empty enhancement prompt');
   });
 

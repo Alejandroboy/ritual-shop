@@ -7,7 +7,10 @@ import { SpeshuService } from '../speshu/speshu.service';
 import { PHOTO_AI_QUEUE, PhotoAiJobData } from './photo-ai.constants';
 import * as path from 'path';
 
-@Processor(PHOTO_AI_QUEUE)
+@Processor(PHOTO_AI_QUEUE, {
+  // Claude + Grok + upscale routinely exceed BullMQ's default 30s lock.
+  lockDuration: 20 * 60 * 1000,
+})
 export class PhotoAiProcessor extends WorkerHost {
   private readonly log = new Logger(PhotoAiProcessor.name);
 
@@ -86,8 +89,10 @@ export class PhotoAiProcessor extends WorkerHost {
     );
     this.log.log(`uploaded to SpeShu storage assetId=${assetId}`);
 
-    const enhancementPrompt =
-      await this.speshu.writeEnhancementPrompt(publicUrl);
+    const enhancementPrompt = await this.speshu.writeEnhancementPrompt(
+      originalBuffer,
+      contentType,
+    );
     this.log.log(
       `claude prompt ready assetId=${assetId} len=${enhancementPrompt.length}`,
     );

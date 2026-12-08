@@ -43,7 +43,7 @@ describe('PhotoAiService', () => {
       data,
       expect.objectContaining({
         jobId: 'photo-ai-asset-1',
-        attempts: 2,
+        attempts: 3,
       }),
     );
   });

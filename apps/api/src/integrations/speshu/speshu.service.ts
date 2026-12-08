@@ -85,29 +85,68 @@ export class SpeshuService {
     return res.data.url;
   }
 
-  async writeEnhancementPrompt(imageUrl: string): Promise<string> {
-    const res = await this.client().post('/chat/completions', {
-      model: SPESHU_CLAUDE_MODEL,
-      messages: [
-        { role: 'system', content: CLAUDE_PHOTO_SYSTEM_PROMPT },
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: 'Напиши только итоговый промпт для улучшения этого фото, без пояснений.',
-            },
-            { type: 'image_url', image_url: { url: imageUrl } },
-          ],
-        },
-      ],
-    });
+  /**
+   * Claude via SpeShu rejects OpenAI-style `image_url` for this model and
+   * expects Anthropic content blocks with inline base64.
+   */
+  async writeEnhancementPrompt(
+    image: Buffer,
+    contentType = 'image/jpeg',
+  ): Promise<string> {
+    const mediaType = this.normalizeImageMediaType(contentType);
+    try {
+      const res = await this.client().post('/chat/completions', {
+        model: SPESHU_CLAUDE_MODEL,
+        messages: [
+          { role: 'system', content: CLAUDE_PHOTO_SYSTEM_PROMPT },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: 'Напиши только итоговый промпт для улучшения этого фото, без пояснений.',
+              },
+              {
+                type: 'image',
+                source: {
+                  type: 'base64',
+                  media_type: mediaType,
+                  data: image.toString('base64'),
+                },
+              },
+            ],
+          },
+        ],
+      });
 
-    const content = res.data?.choices?.[0]?.message?.content;
-    if (!content || typeof content !== 'string') {
-      throw new Error('Claude returned empty enhancement prompt');
+      const content = res.data?.choices?.[0]?.message?.content;
+      if (!content || typeof content !== 'string') {
+        throw new Error('Claude returned empty enhancement prompt');
+      }
+      return content.trim();
+    } catch (err) {
+      throw this.wrapHttpError('writeEnhancementPrompt', err);
     }
-    return content.trim();
+  }
+
+  private normalizeImageMediaType(contentType: string): string {
+    const raw = (contentType || 'image/jpeg').split(';')[0].trim().toLowerCase();
+    if (raw === 'image/jpg') return 'image/jpeg';
+    if (raw.startsWith('image/')) return raw;
+    return 'image/jpeg';
+  }
+
+  private wrapHttpError(op: string, err: unknown): Error {
+    const ax = err as {
+      message?: string;
+      response?: { status?: number; data?: unknown };
+    };
+    if (ax?.response) {
+      return new Error(
+        `SpeShu ${op} failed (${ax.response.status}): ${JSON.stringify(ax.response.data)}`,
+      );
+    }
+    return err instanceof Error ? err : new Error(String(err));
   }
 
   async enhanceWithGrok(imageUrl: string, prompt: string): Promise<string> {

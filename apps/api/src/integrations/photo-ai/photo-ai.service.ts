@@ -38,7 +38,7 @@ export class PhotoAiService {
 
     await this.queue.add('process-photo', data, {
       jobId,
-      attempts: 2,
+      attempts: 3,
       backoff: { type: 'exponential', delay: 15_000 },
       removeOnComplete: 100,
       removeOnFail: 50,
