@@ -247,13 +247,19 @@ function UserDetailsInner() {
                   {order?.items && (
                     <div key={order.items.id}>
                       <p>{order.items.templateLabel}</p>
-                      <p>Размер: {order.items.size.label}</p>
+                      {order.items.size && (
+                        <p>Размер: {order.items.size.label}</p>
+                      )}
                       {order.items.frame && <p>{order.items.frame.name}</p>}
-                      <p>{order.items.background.name}</p>
-                      <p>
-                        Отверстия:&nbsp;
-                        {holePatternLabel(order.items.holePattern)}
-                      </p>
+                      {order.items.background && (
+                        <p>{order.items.background.name}</p>
+                      )}
+                      {order.items.holePattern && (
+                        <p>
+                          Отверстия:&nbsp;
+                          {holePatternLabel(order.items.holePattern)}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
