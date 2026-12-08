@@ -15,7 +15,7 @@ COPY . .
 
 RUN npx prisma generate
 RUN yarn global add @nestjs/cli
-RUN yarn build
+RUN NODE_OPTIONS=--max-old-space-size=768 yarn build
 
 FROM node:22-alpine AS deploy
 
