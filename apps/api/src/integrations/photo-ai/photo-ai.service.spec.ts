@@ -37,12 +37,12 @@ describe('PhotoAiService', () => {
   it('enqueues a process-photo job with asset-scoped id', async () => {
     await service.enqueueOriginalPhoto(data);
 
-    expect(queue.getJob).toHaveBeenCalledWith('photo-ai:asset-1');
+    expect(queue.getJob).toHaveBeenCalledWith('photo-ai-asset-1');
     expect(queue.add).toHaveBeenCalledWith(
       'process-photo',
       data,
       expect.objectContaining({
-        jobId: 'photo-ai:asset-1',
+        jobId: 'photo-ai-asset-1',
         attempts: 2,
       }),
     );
