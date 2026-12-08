@@ -130,7 +130,10 @@ export class SpeshuService {
   }
 
   private normalizeImageMediaType(contentType: string): string {
-    const raw = (contentType || 'image/jpeg').split(';')[0].trim().toLowerCase();
+    const raw = (contentType || 'image/jpeg')
+      .split(';')[0]
+      .trim()
+      .toLowerCase();
     if (raw === 'image/jpg') return 'image/jpeg';
     if (raw.startsWith('image/')) return raw;
     return 'image/jpeg';
