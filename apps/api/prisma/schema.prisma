@@ -322,6 +322,8 @@ model Order {
   invoiceId         String?
   invoiceName       String?
   invoicePublicationHtmlUrl       String?
+  /// MoySklad invoiceout position IDs linked to this order
+  invoicePositionIds String[]   @default([])
 
   items OrderItem?
 

@@ -126,7 +126,10 @@ export class MoySkladService {
         const org = res.data?.rows?.[0];
         if (!org?.id) throw new Error('Moysklad: organization not found');
         return org.id;
-      })();
+      })().catch((error) => {
+        this.organizationIdPromise = undefined;
+        throw error;
+      });
     }
     return this.organizationIdPromise;
   }
@@ -316,6 +319,47 @@ export class MoySkladService {
     });
   }
 
+  /**
+   * MoySklad invoice positions do not persist `description`, so we map
+   * newly created remote position IDs back to orders by input order.
+   */
+  private async linkNewPositionsToOrders(input: {
+    invoiceId: string;
+    positions: InvoicePositionInput[];
+    previousPositionIds?: Set<string>;
+  }) {
+    const remote = await this.listInvoicePositions(input.invoiceId);
+    const fresh = input.previousPositionIds
+      ? remote.filter((p) => !input.previousPositionIds!.has(p.id))
+      : remote;
+
+    const byOrder = new Map<string, string[]>();
+    for (let i = 0; i < input.positions.length; i++) {
+      const orderId = input.positions[i]?.orderId;
+      const positionId = fresh[i]?.id;
+      if (!orderId || !positionId) continue;
+      const list = byOrder.get(orderId) ?? [];
+      list.push(positionId);
+      byOrder.set(orderId, list);
+    }
+
+    for (const [orderId, positionIds] of byOrder) {
+      const existing = await this.prismaService.order.findUnique({
+        where: { id: orderId },
+        select: { invoicePositionIds: true },
+      });
+      const merged = Array.from(
+        new Set([...(existing?.invoicePositionIds ?? []), ...positionIds]),
+      );
+      await this.prismaService.order.update({
+        where: { id: orderId },
+        data: { invoicePositionIds: merged },
+      });
+    }
+
+    return byOrder;
+  }
+
   private async refreshInvoiceDescription(invoiceId: string) {
     const orders = await this.prismaService.order.findMany({
       where: { invoiceId },
@@ -436,9 +480,15 @@ export class MoySkladService {
           includedInInvoice: true,
           invoiceId,
           invoiceName,
+          invoicePositionIds: [],
         },
       });
     }
+
+    await this.linkNewPositionsToOrders({
+      invoiceId,
+      positions: input.positions,
+    });
 
     return created.data;
   }
@@ -547,6 +597,9 @@ export class MoySkladService {
       throw new BadRequestException('Все выбранные заказы уже в этом счёте');
     }
 
+    const previous = await this.listInvoicePositions(invoiceId);
+    const previousPositionIds = new Set(previous.map((p) => p.id));
+
     const msPositions = await this.buildMsPositions(input.positions);
     await this.http.post(
       `/entity/invoiceout/${invoiceId}/positions`,
@@ -562,9 +615,16 @@ export class MoySkladService {
           invoiceId,
           invoiceName: invoice.name,
           invoicePublicationHtmlUrl: null,
+          invoicePositionIds: [],
         },
       });
     }
+
+    await this.linkNewPositionsToOrders({
+      invoiceId,
+      positions: input.positions,
+      previousPositionIds,
+    });
 
     const allTouched = Array.from(
       new Set([...freshOrderIds, ...alreadyOnInvoice.map((o) => o.id)]),
@@ -588,27 +648,45 @@ export class MoySkladService {
 
     const orders = await this.prismaService.order.findMany({
       where: { id: { in: orderIds }, invoiceId },
-      select: { id: true, orderNumber: true },
+      select: {
+        id: true,
+        orderNumber: true,
+        invoicePositionIds: true,
+      },
     });
 
     if (!orders.length) {
       throw new BadRequestException('Нет заказов этого счёта для удаления');
     }
 
-    const positions = await this.listInvoicePositions(invoiceId);
-    const toDelete = positions.filter((p) =>
-      orders.some((o) => this.positionMatchesOrder(p.description, o)),
-    );
+    const remote = await this.listInvoicePositions(invoiceId);
+    const remoteById = new Map(remote.map((p) => [p.id, p]));
 
-    if (!toDelete.length) {
+    const toDeleteIds = new Set<string>();
+    for (const order of orders) {
+      for (const positionId of order.invoicePositionIds ?? []) {
+        if (remoteById.has(positionId)) toDeleteIds.add(positionId);
+      }
+    }
+
+    // Fallback for invoices created before position-id linking.
+    if (!toDeleteIds.size) {
+      for (const p of remote) {
+        if (orders.some((o) => this.positionMatchesOrder(p.description, o))) {
+          toDeleteIds.add(p.id);
+        }
+      }
+    }
+
+    if (!toDeleteIds.size) {
       throw new BadRequestException(
         'В МойСклад не найдены позиции выбранных заказов',
       );
     }
 
-    await this.mapLimit(toDelete, 4, async (p) => {
+    await this.mapLimit(Array.from(toDeleteIds), 4, async (positionId) => {
       await this.http.delete(
-        `/entity/invoiceout/${invoiceId}/positions/${p.id}`,
+        `/entity/invoiceout/${invoiceId}/positions/${positionId}`,
       );
     });
 
@@ -620,6 +698,7 @@ export class MoySkladService {
         invoiceId: null,
         invoiceName: null,
         invoicePublicationHtmlUrl: null,
+        invoicePositionIds: [],
       },
     });
 
