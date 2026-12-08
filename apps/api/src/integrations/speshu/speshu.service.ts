@@ -118,12 +118,13 @@ export class SpeshuService {
   }
 
   async upscaleImage(imageUrl: string): Promise<string> {
-    const factor = SPESHU_UPSCALE_FACTOR;
-    if (!factor || factor === '0' || !SPESHU_UPSCALE_MODEL) {
+    const factor = process.env.SPESHU_UPSCALE_FACTOR || SPESHU_UPSCALE_FACTOR;
+    const model = process.env.SPESHU_UPSCALE_MODEL || SPESHU_UPSCALE_MODEL;
+    if (!factor || factor === '0' || !model) {
       return imageUrl;
     }
 
-    return this.runMediaTask(SPESHU_UPSCALE_MODEL, {
+    return this.runMediaTask(model, {
       image_url: imageUrl,
       upscale_factor: factor,
     });
