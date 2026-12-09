@@ -151,11 +151,7 @@ export class EmailService {
     );
   }
 
-  async photoPreviewReady(
-    to: string,
-    orderNumber: string,
-    previewUrl: string,
-  ) {
+  async photoPreviewReady(to: string, orderNumber: string, previewUrl: string) {
     return this.send(
       to,
       `Превью фото по заказу №${orderNumber} готово`,
