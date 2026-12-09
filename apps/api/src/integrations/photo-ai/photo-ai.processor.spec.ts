@@ -18,6 +18,12 @@ describe('PhotoAiProcessor', () => {
       create: jest.Mock;
       update: jest.Mock;
     };
+    orderItem: {
+      update: jest.Mock;
+    };
+    discussComment: {
+      findFirst: jest.Mock;
+    };
     order: {
       findUnique: jest.Mock;
     };
@@ -66,6 +72,12 @@ describe('PhotoAiProcessor', () => {
         findFirst: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+      },
+      orderItem: {
+        update: jest.fn().mockResolvedValue({}),
+      },
+      discussComment: {
+        findFirst: jest.fn().mockResolvedValue(null),
       },
       order: {
         findUnique: jest.fn().mockResolvedValue({
@@ -143,7 +155,7 @@ describe('PhotoAiProcessor', () => {
     expect(prisma.orderItemAsset.findFirst).not.toHaveBeenCalled();
   });
 
-  it('skips when PROCESSED and UPSCALED already exist', async () => {
+  it('skips processing when PROCESSED and UPSCALED already exist but ensures discuss message', async () => {
     prisma.orderItemAsset.findFirst
       .mockResolvedValueOnce({ id: 'processed-1', key: 'p.png' })
       .mockResolvedValueOnce({ id: 'upscaled-1' });
@@ -152,6 +164,19 @@ describe('PhotoAiProcessor', () => {
 
     expect(prisma.orderItemAsset.findFirst).toHaveBeenCalledTimes(2);
     expect(speshu.uploadFile).not.toHaveBeenCalled();
+    expect(prisma.orderItem.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          discussComments: {
+            create: {
+              text: 'Превью фото готово',
+              userName: 'Администратор',
+            },
+          },
+        }),
+      }),
+    );
+    expect(email.photoPreviewReady).not.toHaveBeenCalled();
   });
 
   it('skips non-ORIGINAL assets', async () => {
@@ -234,6 +259,23 @@ describe('PhotoAiProcessor', () => {
         key: 'orders/upscaled-key.png',
       }),
     });
+    expect(prisma.discussComment.findFirst).toHaveBeenCalledWith({
+      where: { orderItemId: 'item-1', text: 'Превью фото готово' },
+      select: { id: true },
+    });
+    expect(prisma.orderItem.update).toHaveBeenCalledWith({
+      where: { id: 'item-1', orderId: 'order-1' },
+      data: {
+        userActionNeeded: true,
+        managerActionNeeded: false,
+        discussComments: {
+          create: {
+            text: 'Превью фото готово',
+            userName: 'Администратор',
+          },
+        },
+      },
+    });
     expect(email.photoPreviewReady).toHaveBeenCalledWith(
       'client@example.com',
       'ZO66-20261208-0001',
@@ -281,6 +323,18 @@ describe('PhotoAiProcessor', () => {
     expect(prisma.orderItemAsset.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ stage: 'UPSCALED' }),
     });
+    expect(prisma.orderItem.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          discussComments: {
+            create: {
+              text: 'Превью фото готово',
+              userName: 'Администратор',
+            },
+          },
+        }),
+      }),
+    );
     expect(email.photoPreviewReady).toHaveBeenCalled();
     expect(telegram.photoPreviewReady).toHaveBeenCalled();
   });

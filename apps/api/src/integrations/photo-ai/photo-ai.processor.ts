@@ -54,8 +54,12 @@ export class PhotoAiProcessor extends WorkerHost {
 
     if (existingProcessed && existingUpscaled) {
       this.log.log(
-        `already have preview=${existingProcessed.id} upscaled=${existingUpscaled.id}, skip`,
+        `already have preview=${existingProcessed.id} upscaled=${existingUpscaled.id}, ensure discuss message`,
       );
+      await this.ensurePreviewDiscussComment({
+        orderId,
+        itemId,
+      });
       return;
     }
 
@@ -178,11 +182,44 @@ export class PhotoAiProcessor extends WorkerHost {
     });
   }
 
+  private async ensurePreviewDiscussComment(params: {
+    orderId: string;
+    itemId: string;
+  }) {
+    const existing = await this.prisma.discussComment.findFirst({
+      where: {
+        orderItemId: params.itemId,
+        text: 'Превью фото готово',
+      },
+      select: { id: true },
+    });
+    if (existing) return;
+
+    await this.prisma.orderItem.update({
+      where: { id: params.itemId, orderId: params.orderId },
+      data: {
+        userActionNeeded: true,
+        managerActionNeeded: false,
+        discussComments: {
+          create: {
+            text: 'Превью фото готово',
+            userName: 'Администратор',
+          },
+        },
+      },
+    });
+  }
+
   private async notifyPreviewReady(params: {
     orderId: string;
     itemId: string;
     orderNumber: string;
   }) {
+    await this.ensurePreviewDiscussComment({
+      orderId: params.orderId,
+      itemId: params.itemId,
+    });
+
     const order = await this.prisma.order.findUnique({
       where: { id: params.orderId },
       select: {
