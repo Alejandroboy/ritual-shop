@@ -1,0 +1,248 @@
+import { PhotoAiProcessor } from './photo-ai.processor';
+import { PrismaService } from '../../prisma/prisma.service';
+import { S3Service } from '../../s3/s3.service';
+import { SpeshuService } from '../speshu/speshu.service';
+
+describe('PhotoAiProcessor', () => {
+  const jobData = {
+    assetId: 'asset-1',
+    orderId: 'order-1',
+    itemId: 'item-1',
+  };
+
+  let prisma: {
+    orderItemAsset: {
+      findFirst: jest.Mock;
+      create: jest.Mock;
+      update: jest.Mock;
+    };
+  };
+  let s3: {
+    getObject: jest.Mock;
+    makeKey: jest.Mock;
+    putObject: jest.Mock;
+    generateThumb: jest.Mock;
+  };
+  let speshu: {
+    enabled: boolean;
+    uploadFile: jest.Mock;
+    writeEnhancementPrompt: jest.Mock;
+    enhanceWithGrok: jest.Mock;
+    upscaleImage: jest.Mock;
+    downloadFile: jest.Mock;
+  };
+  let processor: PhotoAiProcessor;
+
+  const sourceAsset = {
+    id: 'asset-1',
+    orderItemId: 'item-1',
+    stage: 'ORIGINAL',
+    key: 'orders/2026-12/ZO66/items/item-1/photo.jpg',
+    contentType: 'image/jpeg',
+    originalName: 'photo.jpg',
+    fileName: 'photo.jpg',
+    orderItem: {
+      order: {
+        id: 'order-1',
+        orderNumber: 'ZO66-20261208-0001',
+        createdAt: new Date('2026-12-08T00:00:00.000Z'),
+      },
+    },
+  };
+
+  beforeEach(() => {
+    process.env.S3_BUCKET = 'test-bucket';
+
+    prisma = {
+      orderItemAsset: {
+        findFirst: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+      },
+    };
+
+    s3 = {
+      getObject: jest.fn().mockResolvedValue(Buffer.from('original-bytes')),
+      makeKey: jest
+        .fn()
+        .mockReturnValueOnce('orders/preview-key.png')
+        .mockReturnValueOnce('orders/upscaled-key.png'),
+      putObject: jest.fn().mockResolvedValue(undefined),
+      generateThumb: jest.fn().mockResolvedValue('orders/thumb.png'),
+    };
+
+    speshu = {
+      enabled: true,
+      uploadFile: jest
+        .fn()
+        .mockResolvedValue('https://cdn.speshu/original.jpg'),
+      writeEnhancementPrompt: jest
+        .fn()
+        .mockResolvedValue('enhance face details naturally'),
+      enhanceWithGrok: jest
+        .fn()
+        .mockResolvedValue('https://cdn.speshu/enhanced.png'),
+      upscaleImage: jest
+        .fn()
+        .mockResolvedValue('https://cdn.speshu/upscaled.png'),
+      downloadFile: jest
+        .fn()
+        .mockResolvedValueOnce({
+          buffer: Buffer.from('preview-bytes'),
+          contentType: 'image/png',
+        })
+        .mockResolvedValueOnce({
+          buffer: Buffer.from('upscaled-bytes'),
+          contentType: 'image/png',
+        }),
+    };
+
+    processor = new PhotoAiProcessor(
+      prisma as unknown as PrismaService,
+      s3 as unknown as S3Service,
+      speshu as unknown as SpeshuService,
+    );
+  });
+
+  function job(data = jobData) {
+    return { id: 'job-1', data } as any;
+  }
+
+  it('skips when SpeShu is disabled', async () => {
+    speshu.enabled = false;
+
+    await processor.process(job());
+
+    expect(prisma.orderItemAsset.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('skips when PROCESSED and UPSCALED already exist', async () => {
+    prisma.orderItemAsset.findFirst
+      .mockResolvedValueOnce({ id: 'processed-1', key: 'p.png' })
+      .mockResolvedValueOnce({ id: 'upscaled-1' });
+
+    await processor.process(job());
+
+    expect(prisma.orderItemAsset.findFirst).toHaveBeenCalledTimes(2);
+    expect(speshu.uploadFile).not.toHaveBeenCalled();
+  });
+
+  it('skips non-ORIGINAL assets', async () => {
+    prisma.orderItemAsset.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ ...sourceAsset, stage: 'RETOUCHED' });
+
+    await processor.process(job());
+
+    expect(speshu.uploadFile).not.toHaveBeenCalled();
+  });
+
+  it('skips non-image assets', async () => {
+    prisma.orderItemAsset.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        ...sourceAsset,
+        contentType: 'application/pdf',
+      });
+
+    await processor.process(job());
+
+    expect(speshu.uploadFile).not.toHaveBeenCalled();
+  });
+
+  it('throws when source asset is missing', async () => {
+    prisma.orderItemAsset.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
+
+    await expect(processor.process(job())).rejects.toThrow(
+      'Source asset asset-1 not found',
+    );
+  });
+
+  it('saves Grok preview as PROCESSED and upscale as UPSCALED', async () => {
+    prisma.orderItemAsset.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(sourceAsset);
+    prisma.orderItemAsset.create
+      .mockResolvedValueOnce({ id: 'processed-1' })
+      .mockResolvedValueOnce({ id: 'upscaled-1' });
+    prisma.orderItemAsset.update.mockResolvedValue({});
+
+    await processor.process(job());
+
+    expect(speshu.enhanceWithGrok).toHaveBeenCalledWith(
+      'https://cdn.speshu/original.jpg',
+      'enhance face details naturally',
+    );
+    expect(speshu.downloadFile).toHaveBeenNthCalledWith(
+      1,
+      'https://cdn.speshu/enhanced.png',
+    );
+    expect(speshu.upscaleImage).toHaveBeenCalledWith(
+      'https://cdn.speshu/enhanced.png',
+    );
+    expect(speshu.downloadFile).toHaveBeenNthCalledWith(
+      2,
+      'https://cdn.speshu/upscaled.png',
+    );
+
+    expect(prisma.orderItemAsset.create).toHaveBeenNthCalledWith(1, {
+      data: expect.objectContaining({
+        stage: 'PROCESSED',
+        derivedFromId: 'asset-1',
+        fileName: 'ZO66-20261208-0001-preview.png',
+        key: 'orders/preview-key.png',
+      }),
+    });
+    expect(prisma.orderItemAsset.create).toHaveBeenNthCalledWith(2, {
+      data: expect.objectContaining({
+        stage: 'UPSCALED',
+        derivedFromId: 'asset-1',
+        fileName: 'ZO66-20261208-0001-upscaled.png',
+        key: 'orders/upscaled-key.png',
+      }),
+    });
+  });
+
+  it('only upscales when PROCESSED already exists', async () => {
+    prisma.orderItemAsset.findFirst
+      .mockResolvedValueOnce({
+        id: 'processed-1',
+        key: 'orders/preview-key.png',
+        contentType: 'image/png',
+        fileName: 'ZO66-20261208-0001-preview.png',
+        originalName: 'ZO66-20261208-0001-preview.png',
+      })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(sourceAsset);
+    s3.getObject.mockResolvedValue(Buffer.from('preview-bytes'));
+    s3.makeKey.mockReset().mockReturnValue('orders/upscaled-key.png');
+    speshu.uploadFile.mockResolvedValue('https://cdn.speshu/preview.png');
+    speshu.downloadFile.mockReset().mockResolvedValue({
+      buffer: Buffer.from('upscaled-bytes'),
+      contentType: 'image/png',
+    });
+    prisma.orderItemAsset.create.mockResolvedValue({ id: 'upscaled-1' });
+
+    await processor.process(job());
+
+    expect(speshu.enhanceWithGrok).not.toHaveBeenCalled();
+    expect(speshu.uploadFile).toHaveBeenCalledWith(
+      Buffer.from('preview-bytes'),
+      'ZO66-20261208-0001-preview.png',
+      'image/png',
+    );
+    expect(speshu.upscaleImage).toHaveBeenCalledWith(
+      'https://cdn.speshu/preview.png',
+    );
+    expect(prisma.orderItemAsset.create).toHaveBeenCalledTimes(1);
+    expect(prisma.orderItemAsset.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ stage: 'UPSCALED' }),
+    });
+  });
+});

@@ -454,21 +454,31 @@ export function Orders() {
                     </Link>
                   </div>
                   <div>
-                    {o.items?.assets.length ? (
-                      <AssetThumb
-                        asset={{
-                          id: o.items.assets[0].id,
-                          originalName: o.items.assets[0].originalName,
-                          contentType: o.items.assets[0].contentType,
-                          thumbKey: o.items.assets[0].thumbKey,
-                          s3Key: o.items.assets[0].key,
-                        }}
-                        size={180}
-                        primary={o.items.assets[0].primary}
-                      />
-                    ) : (
-                      ''
-                    )}
+                    {o.items?.assets.length
+                      ? (() => {
+                          const preview =
+                            o.items.assets.find(
+                              (a) => a.stage === 'PROCESSED',
+                            ) ??
+                            o.items.assets.find(
+                              (a) => a.stage === 'RETOUCHED',
+                            ) ??
+                            o.items.assets[0];
+                          return (
+                            <AssetThumb
+                              asset={{
+                                id: preview.id,
+                                originalName: preview.originalName,
+                                contentType: preview.contentType,
+                                thumbKey: preview.thumbKey,
+                                s3Key: preview.key,
+                              }}
+                              size={180}
+                              primary={preview.primary}
+                            />
+                          );
+                        })()
+                      : ''}
                   </div>
                 </div>
               </li>

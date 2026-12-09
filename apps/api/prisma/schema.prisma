@@ -99,6 +99,8 @@ enum NotifyChannel {
 enum AssetStage {
   ORIGINAL
   RETOUCHED
+  PROCESSED
+  UPSCALED
 }
 
 enum PendingUploadStatus {

@@ -14,7 +14,7 @@ COPY . .
 # prisma.config.ts requires DATABASE_URL; generate does not connect to DB
 RUN DATABASE_URL="postgresql://localhost:5432/build" npx prisma generate
 RUN yarn global add @nestjs/cli
-RUN yarn build
+RUN NODE_OPTIONS=--max-old-space-size=768 yarn build
 
 FROM node:22-alpine AS deploy
 
