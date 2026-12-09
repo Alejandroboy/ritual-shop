@@ -33,16 +33,24 @@ export class PhotoAiProcessor extends WorkerHost {
       return;
     }
 
-    const existing = await this.prisma.orderItemAsset.findFirst({
-      where: {
-        derivedFromId: assetId,
-        stage: 'PROCESSED',
+    const existingProcessed = await this.prisma.orderItemAsset.findFirst({
+      where: { derivedFromId: assetId, stage: 'PROCESSED' },
+      select: {
+        id: true,
+        key: true,
+        contentType: true,
+        originalName: true,
+        fileName: true,
       },
+    });
+    const existingUpscaled = await this.prisma.orderItemAsset.findFirst({
+      where: { derivedFromId: assetId, stage: 'UPSCALED' },
       select: { id: true },
     });
-    if (existing) {
+
+    if (existingProcessed && existingUpscaled) {
       this.log.log(
-        `already processed assetId=${assetId} → ${existing.id}, skip`,
+        `already have preview=${existingProcessed.id} upscaled=${existingUpscaled.id}, skip`,
       );
       return;
     }
@@ -77,53 +85,115 @@ export class PhotoAiProcessor extends WorkerHost {
     }
 
     const order = source.orderItem.order;
-    const originalBuffer = await this.s3.getObject(source.key);
-    const contentType = source.contentType || 'image/jpeg';
-    const originalName =
-      source.originalName || source.fileName || path.basename(source.key);
-
-    const publicUrl = await this.speshu.uploadFile(
-      originalBuffer,
-      originalName,
-      contentType,
-    );
-    this.log.log(`uploaded to SpeShu storage assetId=${assetId}`);
-
-    const enhancementPrompt = await this.speshu.writeEnhancementPrompt(
-      originalBuffer,
-      contentType,
-    );
-    this.log.log(
-      `claude prompt ready assetId=${assetId} len=${enhancementPrompt.length}`,
-    );
-
-    let resultUrl = await this.speshu.enhanceWithGrok(
-      publicUrl,
-      enhancementPrompt,
-    );
-    this.log.log(`grok enhance done assetId=${assetId}`);
-
-    resultUrl = await this.speshu.upscaleImage(resultUrl);
-    this.log.log(`upscale done assetId=${assetId}`);
-
-    const downloaded = await this.speshu.downloadFile(resultUrl);
-    const ext = this.extFromContentType(downloaded.contentType);
     const orderNumber = order.orderNumber || orderId;
-    const fileName = `${orderNumber}-processed.${ext}`;
+    let grokResultUrl: string | null = null;
+
+    if (!existingProcessed) {
+      const originalBuffer = await this.s3.getObject(source.key);
+      const contentType = source.contentType || 'image/jpeg';
+      const originalName =
+        source.originalName || source.fileName || path.basename(source.key);
+
+      const publicUrl = await this.speshu.uploadFile(
+        originalBuffer,
+        originalName,
+        contentType,
+      );
+      this.log.log(`uploaded to SpeShu storage assetId=${assetId}`);
+
+      const enhancementPrompt = await this.speshu.writeEnhancementPrompt(
+        originalBuffer,
+        contentType,
+      );
+      this.log.log(
+        `claude prompt ready assetId=${assetId} len=${enhancementPrompt.length}`,
+      );
+
+      grokResultUrl = await this.speshu.enhanceWithGrok(
+        publicUrl,
+        enhancementPrompt,
+      );
+      this.log.log(`grok enhance done assetId=${assetId}`);
+
+      const preview = await this.persistDerivative({
+        itemId,
+        derivedFromId: assetId,
+        stage: 'PROCESSED',
+        orderNumber,
+        createdAt: order.createdAt,
+        sourceUrl: grokResultUrl,
+        fileNameStem: `${orderNumber}-preview`,
+      });
+      this.log.log(`saved preview asset ${preview.id} for original ${assetId}`);
+    }
+
+    if (!existingUpscaled) {
+      if (!grokResultUrl) {
+        if (!existingProcessed?.key) {
+          throw new Error(
+            `Cannot upscale: missing PROCESSED asset for ${assetId}`,
+          );
+        }
+        const previewBuffer = await this.s3.getObject(existingProcessed.key);
+        const previewType = existingProcessed.contentType || 'image/png';
+        const previewName =
+          existingProcessed.fileName ||
+          existingProcessed.originalName ||
+          'preview.png';
+        grokResultUrl = await this.speshu.uploadFile(
+          previewBuffer,
+          previewName,
+          previewType,
+        );
+        this.log.log(
+          `re-uploaded preview to SpeShu for upscale assetId=${assetId}`,
+        );
+      }
+
+      const upscaledUrl = await this.speshu.upscaleImage(grokResultUrl);
+      this.log.log(`upscale done assetId=${assetId}`);
+
+      const upscaled = await this.persistDerivative({
+        itemId,
+        derivedFromId: assetId,
+        stage: 'UPSCALED',
+        orderNumber,
+        createdAt: order.createdAt,
+        sourceUrl: upscaledUrl,
+        fileNameStem: `${orderNumber}-upscaled`,
+      });
+      this.log.log(
+        `saved upscaled asset ${upscaled.id} for original ${assetId}`,
+      );
+    }
+  }
+
+  private async persistDerivative(params: {
+    itemId: string;
+    derivedFromId: string;
+    stage: 'PROCESSED' | 'UPSCALED';
+    orderNumber: string;
+    createdAt: Date;
+    sourceUrl: string;
+    fileNameStem: string;
+  }) {
+    const downloaded = await this.speshu.downloadFile(params.sourceUrl);
+    const ext = this.extFromContentType(downloaded.contentType);
+    const fileName = `${params.fileNameStem}.${ext}`;
     const key = this.s3.makeKey({
-      orderNumber,
-      createdAt: order.createdAt,
+      orderNumber: params.orderNumber,
+      createdAt: params.createdAt,
       filename: fileName,
-      itemId,
+      itemId: params.itemId,
     });
 
     await this.s3.putObject(key, downloaded.buffer, downloaded.contentType);
 
-    const processed = await this.prisma.orderItemAsset.create({
+    const asset = await this.prisma.orderItemAsset.create({
       data: {
-        orderItemId: itemId,
-        stage: 'PROCESSED',
-        derivedFromId: assetId,
+        orderItemId: params.itemId,
+        stage: params.stage,
+        derivedFromId: params.derivedFromId,
         kind: 'PHOTO',
         primary: false,
         storage: 's3',
@@ -140,19 +210,17 @@ export class PhotoAiProcessor extends WorkerHost {
       .generateThumb(key)
       .then((thumbKey) =>
         this.prisma.orderItemAsset.update({
-          where: { id: processed.id },
+          where: { id: asset.id },
           data: { thumbKey },
         }),
       )
       .catch((err) =>
         this.log.warn(
-          `Thumbnail failed for processed asset ${processed.id}: ${err.message}`,
+          `Thumbnail failed for ${params.stage} asset ${asset.id}: ${err.message}`,
         ),
       );
 
-    this.log.log(
-      `saved processed asset ${processed.id} for original ${assetId}`,
-    );
+    return asset;
   }
 
   private extFromContentType(contentType: string): string {

@@ -1,7 +1,7 @@
 export type AssetView = {
   id: string;
   kind: string;
-  stage: 'ORIGINAL' | 'RETOUCHED' | 'PROCESSED';
+  stage: 'ORIGINAL' | 'RETOUCHED' | 'PROCESSED' | 'UPSCALED';
   primary: boolean;
   derivedFromId?: string | null;
   originalName?: string | null;
@@ -19,7 +19,10 @@ export type AssetView = {
 export async function fetchAssets(
   orderId: string,
   itemId: string,
-  opts?: { stage?: 'ORIGINAL' | 'RETOUCHED' | 'PROCESSED'; pairs?: boolean },
+  opts?: {
+    stage?: 'ORIGINAL' | 'RETOUCHED' | 'PROCESSED' | 'UPSCALED';
+    pairs?: boolean;
+  },
 ) {
   const qs = new URLSearchParams();
   if (opts?.stage) qs.set('stage', opts.stage);
@@ -105,6 +108,7 @@ export async function removeAsset(
 export type AssetPair = {
   original: AssetView;
   processed?: AssetView[];
+  upscaled?: AssetView[];
   retouches: AssetView[];
 };
 

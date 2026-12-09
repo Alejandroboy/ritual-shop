@@ -241,114 +241,163 @@ export function OrderItemsDetails({
           <span className="text-red-500">Ожидание ответа от менеджера</span>
         )}
         <>
-          {pairs.map(({ original, processed = [], retouches }) => (
-            <div key={original.id} className="rounded-2xl shadow p-4">
-              <div className="mb-2">Оригинал</div>
-              <AssetThumb
-                asset={{
-                  id: original.id,
-                  originalName: original.originalName,
-                  contentType: original.contentType,
-                }}
-                size={180}
-                primary={original.primary}
-              />
-              {processed.length > 0 && (
-                <>
-                  <div className="font-medium mt-3">Обработанное фото</div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
-                    {processed.map((item) => (
-                      <div key={item.id}>
-                        {item.createdAt && (
-                          <div className="text-xs text-gray-500 mb-1">
-                            {new Date(item.createdAt).toLocaleString('ru-RU', {
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric',
-                              hour: 'numeric',
-                              minute: 'numeric',
-                            })}
-                          </div>
-                        )}
-                        <AssetThumb
-                          asset={{
-                            id: item.id,
-                            originalName: item.originalName,
-                            contentType: item.contentType,
-                          }}
-                          size={140}
-                          primary={item.primary}
-                        />
-                      </div>
-                    ))}
+          {pairs.map(
+            ({ original, processed = [], upscaled = [], retouches }) => (
+              <div key={original.id} className="rounded-2xl shadow p-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <div className="mb-2">Оригинал</div>
+                    <AssetThumb
+                      asset={{
+                        id: original.id,
+                        originalName: original.originalName,
+                        contentType: original.contentType,
+                      }}
+                      size={180}
+                      primary={original.primary}
+                    />
                   </div>
-                </>
-              )}
-              {data.approveNeeded && data.approvalStage && (
-                <p>{approvalStageLabel(data.approvalStage)}</p>
-              )}
-              {retouches.length > 0 && (
-                <>
-                  <div className="font-medium mt-3">Макет</div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
-                    {retouches.map((retouch) => (
-                      <div key={retouch.id}>
-                        {retouch.createdAt && (
-                          <div className="text-xs text-gray-500 mb-1">
-                            {new Date(retouch.createdAt).toLocaleString(
-                              'ru-RU',
-                              {
-                                year: 'numeric',
-                                month: 'short',
-                                day: 'numeric',
-                                hour: 'numeric',
-                                minute: 'numeric',
-                              },
+                  {upscaled.length > 0 && (
+                    <div>
+                      <div className="mb-2 font-medium">
+                        Для печати (апскейл)
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        {upscaled.map((item) => (
+                          <div key={item.id}>
+                            {item.createdAt && (
+                              <div className="text-xs text-gray-500 mb-1">
+                                {new Date(item.createdAt).toLocaleString(
+                                  'ru-RU',
+                                  {
+                                    year: 'numeric',
+                                    month: 'short',
+                                    day: 'numeric',
+                                    hour: 'numeric',
+                                    minute: 'numeric',
+                                  },
+                                )}
+                              </div>
                             )}
+                            <AssetThumb
+                              asset={{
+                                id: item.id,
+                                originalName: item.originalName,
+                                contentType: item.contentType,
+                                thumbUrl: item.thumbUrl,
+                                viewUrl: item.viewUrl,
+                              }}
+                              size={140}
+                              primary={item.primary}
+                            />
                           </div>
-                        )}
-                        <AssetThumb
-                          asset={{
-                            id: retouch.id,
-                            originalName: retouch.originalName,
-                            contentType: retouch.contentType,
-                          }}
-                          size={140}
-                          primary={retouch.primary}
-                          onDelete={async () => {
-                            await removeAsset(id, itemId, retouch.id);
-                            await reload();
-                          }}
-                        />
+                        ))}
                       </div>
-                    ))}
+                    </div>
+                  )}
+                </div>
+                {processed.length > 0 && (
+                  <>
+                    <div className="font-medium mt-3">Превью (Grok)</div>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
+                      {processed.map((item) => (
+                        <div key={item.id}>
+                          {item.createdAt && (
+                            <div className="text-xs text-gray-500 mb-1">
+                              {new Date(item.createdAt).toLocaleString(
+                                'ru-RU',
+                                {
+                                  year: 'numeric',
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: 'numeric',
+                                  minute: 'numeric',
+                                },
+                              )}
+                            </div>
+                          )}
+                          <AssetThumb
+                            asset={{
+                              id: item.id,
+                              originalName: item.originalName,
+                              contentType: item.contentType,
+                              thumbUrl: item.thumbUrl,
+                              viewUrl: item.viewUrl,
+                            }}
+                            size={140}
+                            primary={item.primary}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {data.approveNeeded && data.approvalStage && (
+                  <p>{approvalStageLabel(data.approvalStage)}</p>
+                )}
+                {retouches.length > 0 && (
+                  <>
+                    <div className="font-medium mt-3">Макет</div>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
+                      {retouches.map((retouch) => (
+                        <div key={retouch.id}>
+                          {retouch.createdAt && (
+                            <div className="text-xs text-gray-500 mb-1">
+                              {new Date(retouch.createdAt).toLocaleString(
+                                'ru-RU',
+                                {
+                                  year: 'numeric',
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: 'numeric',
+                                  minute: 'numeric',
+                                },
+                              )}
+                            </div>
+                          )}
+                          <AssetThumb
+                            asset={{
+                              id: retouch.id,
+                              originalName: retouch.originalName,
+                              contentType: retouch.contentType,
+                            }}
+                            size={140}
+                            primary={retouch.primary}
+                            onDelete={async () => {
+                              await removeAsset(id, itemId, retouch.id);
+                              await reload();
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {data.discussComment && !data.userActionNeeded && (
+                  <div>
+                    <div>Комментарий по макету:</div>
+                    <div>{data.discussComment}</div>
                   </div>
-                </>
-              )}
-              {data.discussComment && !data.userActionNeeded && (
-                <div>
-                  <div>Комментарий по макету:</div>
-                  <div>{data.discussComment}</div>
-                </div>
-              )}
-              {data.approved ? (
-                <p>
-                  <b>Согласовано</b>
-                </p>
-              ) : (
-                <div className="mt-3 flex items-center justify-between">
-                  <UploadAsset
-                    orderId={id}
-                    itemId={itemId}
-                    mode="retouch"
-                    sourceAssetId={original.id}
-                    onDone={reload}
-                    userId={userId}
-                  />
-                </div>
-              )}
-            </div>
-          ))}
+                )}
+                {data.approved ? (
+                  <p>
+                    <b>Согласовано</b>
+                  </p>
+                ) : (
+                  <div className="mt-3 flex items-center justify-between">
+                    <UploadAsset
+                      orderId={id}
+                      itemId={itemId}
+                      mode="retouch"
+                      sourceAssetId={original.id}
+                      onDone={reload}
+                      userId={userId}
+                    />
+                  </div>
+                )}
+              </div>
+            ),
+          )}
         </>
       </div>
       <div className="w-[400px]">

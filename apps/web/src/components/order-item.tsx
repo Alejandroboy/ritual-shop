@@ -212,7 +212,7 @@ export const OrderItem = ({
           />
           {processed.length > 0 && (
             <>
-              <div className="font-medium mt-3">Обработанное фото</div>
+              <div className="font-medium mt-3">Превью</div>
               <div className="grid grid-cols-2 gap-3 mt-2 mb-[15px]">
                 {processed.map((item) => (
                   <AssetThumb
@@ -226,6 +226,7 @@ export const OrderItem = ({
                     }}
                     size={140}
                     primary={item.primary}
+                    hideDownload
                   />
                 ))}
               </div>
