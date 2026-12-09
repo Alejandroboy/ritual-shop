@@ -96,4 +96,15 @@ export class TelegramService {
       `Напоминание: заказ №${orderNumber} ждёт согласования макета.\nПожалуйста откройте личный кабинет и подтвердите.${link}`,
     );
   }
+
+  async photoPreviewReady(
+    chatId: string | null,
+    orderNumber: string,
+    previewUrl: string,
+  ) {
+    return this.sendMessage(
+      chatId,
+      `Превью фото по заказу №${orderNumber} готово.\nОткрыть: ${previewUrl}`,
+    );
+  }
 }

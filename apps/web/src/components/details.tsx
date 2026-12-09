@@ -298,7 +298,7 @@ export function OrderItemsDetails({
                 </div>
                 {processed.length > 0 && (
                   <>
-                    <div className="font-medium mt-3">Превью (Grok)</div>
+                    <div className="font-medium mt-3">Превью</div>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
                       {processed.map((item) => (
                         <div key={item.id}>

@@ -1,6 +1,8 @@
 import { PhotoAiProcessor } from './photo-ai.processor';
 import { PrismaService } from '../../prisma/prisma.service';
 import { S3Service } from '../../s3/s3.service';
+import { EmailService } from '../../email/email.service';
+import { TelegramService } from '../../notifications/telegram/telegram.service';
 import { SpeshuService } from '../speshu/speshu.service';
 
 describe('PhotoAiProcessor', () => {
@@ -15,6 +17,9 @@ describe('PhotoAiProcessor', () => {
       findFirst: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
+    };
+    order: {
+      findUnique: jest.Mock;
     };
   };
   let s3: {
@@ -31,6 +36,8 @@ describe('PhotoAiProcessor', () => {
     upscaleImage: jest.Mock;
     downloadFile: jest.Mock;
   };
+  let email: { photoPreviewReady: jest.Mock };
+  let telegram: { photoPreviewReady: jest.Mock };
   let processor: PhotoAiProcessor;
 
   const sourceAsset = {
@@ -52,12 +59,23 @@ describe('PhotoAiProcessor', () => {
 
   beforeEach(() => {
     process.env.S3_BUCKET = 'test-bucket';
+    process.env.PUBLIC_WEB_URL = 'https://ritual.example';
 
     prisma = {
       orderItemAsset: {
         findFirst: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+      },
+      order: {
+        findUnique: jest.fn().mockResolvedValue({
+          customerEmail: 'client@example.com',
+          customer: {
+            email: 'client@example.com',
+            telegramChatId: 'tg-1',
+            notifyChannel: 'TELEGRAM',
+          },
+        }),
       },
     };
 
@@ -97,10 +115,19 @@ describe('PhotoAiProcessor', () => {
         }),
     };
 
+    email = {
+      photoPreviewReady: jest.fn().mockResolvedValue(undefined),
+    };
+    telegram = {
+      photoPreviewReady: jest.fn().mockResolvedValue(undefined),
+    };
+
     processor = new PhotoAiProcessor(
       prisma as unknown as PrismaService,
       s3 as unknown as S3Service,
       speshu as unknown as SpeshuService,
+      email as unknown as EmailService,
+      telegram as unknown as TelegramService,
     );
   });
 
@@ -207,6 +234,16 @@ describe('PhotoAiProcessor', () => {
         key: 'orders/upscaled-key.png',
       }),
     });
+    expect(email.photoPreviewReady).toHaveBeenCalledWith(
+      'client@example.com',
+      'ZO66-20261208-0001',
+      'https://ritual.example/account/order-1/items/item-1',
+    );
+    expect(telegram.photoPreviewReady).toHaveBeenCalledWith(
+      'tg-1',
+      'ZO66-20261208-0001',
+      'https://ritual.example/account/order-1/items/item-1',
+    );
   });
 
   it('only upscales when PROCESSED already exists', async () => {
@@ -244,5 +281,7 @@ describe('PhotoAiProcessor', () => {
     expect(prisma.orderItemAsset.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ stage: 'UPSCALED' }),
     });
+    expect(email.photoPreviewReady).toHaveBeenCalled();
+    expect(telegram.photoPreviewReady).toHaveBeenCalled();
   });
 });

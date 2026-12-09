@@ -3,6 +3,8 @@ import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { S3Service } from '../../s3/s3.service';
+import { EmailService } from '../../email/email.service';
+import { TelegramService } from '../../notifications/telegram/telegram.service';
 import { SpeshuService } from '../speshu/speshu.service';
 import { PHOTO_AI_QUEUE, PhotoAiJobData } from './photo-ai.constants';
 import * as path from 'path';
@@ -18,6 +20,8 @@ export class PhotoAiProcessor extends WorkerHost {
     private readonly prisma: PrismaService,
     private readonly s3: S3Service,
     private readonly speshu: SpeshuService,
+    private readonly email: EmailService,
+    private readonly telegram: TelegramService,
   ) {
     super();
   }
@@ -166,6 +170,77 @@ export class PhotoAiProcessor extends WorkerHost {
         `saved upscaled asset ${upscaled.id} for original ${assetId}`,
       );
     }
+
+    await this.notifyPreviewReady({
+      orderId,
+      itemId,
+      orderNumber,
+    });
+  }
+
+  private async notifyPreviewReady(params: {
+    orderId: string;
+    itemId: string;
+    orderNumber: string;
+  }) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: params.orderId },
+      select: {
+        customerEmail: true,
+        customer: {
+          select: {
+            email: true,
+            telegramChatId: true,
+            notifyChannel: true,
+          },
+        },
+      },
+    });
+
+    const webUrl = (
+      process.env.PUBLIC_WEB_URL ||
+      process.env.APP_URL ||
+      ''
+    ).replace(/\/$/, '');
+    const previewUrl = webUrl
+      ? `${webUrl}/account/${params.orderId}/items/${params.itemId}`
+      : '';
+
+    if (!previewUrl) {
+      this.log.warn(
+        `preview ready for ${params.orderNumber}, but PUBLIC_WEB_URL is not set`,
+      );
+      return;
+    }
+
+    const email = order?.customerEmail ?? order?.customer?.email ?? null;
+    const telegramChatId = order?.customer?.telegramChatId ?? null;
+    const notifyTelegram =
+      order?.customer?.notifyChannel === 'TELEGRAM' && Boolean(telegramChatId);
+
+    if (email) {
+      await this.email
+        .photoPreviewReady(email, params.orderNumber, previewUrl)
+        .catch((err) =>
+          this.log.warn(
+            `preview email failed for ${params.orderNumber}: ${err.message}`,
+          ),
+        );
+    }
+
+    if (notifyTelegram) {
+      await this.telegram
+        .photoPreviewReady(telegramChatId, params.orderNumber, previewUrl)
+        .catch((err) =>
+          this.log.warn(
+            `preview telegram failed for ${params.orderNumber}: ${err.message}`,
+          ),
+        );
+    }
+
+    this.log.log(
+      `preview ready notified order=${params.orderNumber} email=${Boolean(email)} telegram=${notifyTelegram}`,
+    );
   }
 
   private async persistDerivative(params: {

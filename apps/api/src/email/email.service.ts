@@ -150,4 +150,16 @@ export class EmailService {
       `<p>Напоминание: заказ <b>№${orderNumber} </b>ждёт согласования макета.</p><p><b>Пожалуйста, откройте личный кабинет и подтвердите.${link}</b></p>`,
     );
   }
+
+  async photoPreviewReady(
+    to: string,
+    orderNumber: string,
+    previewUrl: string,
+  ) {
+    return this.send(
+      to,
+      `Превью фото по заказу №${orderNumber} готово`,
+      `<p>Здравствуйте!</p><p>Превью обработанного фото по заказу <b>№${orderNumber}</b> готово.</p><p><a href="${previewUrl}">Открыть превью</a></p>`,
+    );
+  }
 }
