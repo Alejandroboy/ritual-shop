@@ -8,6 +8,7 @@ import { isExtendError } from '../../utils/is-extended-error';
 import { useHydrated } from '../../utils/use-hydrated';
 import { labelOf, orderStatusLabels } from '@utils';
 import { SubscribeTelegramButton } from '../../components/subscribe-telegram-button';
+import { SubscribeMaxButton } from '../../components/subscribe-max-button';
 import { OrderItem } from '../../components/order-item';
 import Link from 'next/link';
 
@@ -148,10 +149,13 @@ function Account() {
       <section className="rounded-2xl border p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-medium">Мои заказы</h2>
-          <SubscribeTelegramButton
-            userId={me.id}
-            telegramChatId={me.telegramChatId}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <SubscribeTelegramButton
+              userId={me.id}
+              telegramChatId={me.telegramChatId}
+            />
+            <SubscribeMaxButton userId={me.id} maxUserId={me.maxUserId} />
+          </div>
           <div className="flex items-center gap-2">
             <span className="text-sm text-gray-600">На странице:</span>
             <select

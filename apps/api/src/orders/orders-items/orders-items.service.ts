@@ -4,6 +4,7 @@ import { ApprovalStage, OrderStatus } from '@prisma/client';
 import { AdminOrdersService } from '../../admin/admin-orders/admin-orders.service';
 import { EmailService } from '../../email/email.service';
 import { TelegramService } from '../../notifications/telegram/telegram.service';
+import { MaxService } from '../../notifications/max/max.service';
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? 'art-memory@yandex.ru';
 
@@ -14,6 +15,7 @@ export class OrdersItemsService {
     private readonly adminOrdersService: AdminOrdersService,
     private readonly email: EmailService,
     private readonly telegram: TelegramService,
+    private readonly max: MaxService,
   ) {}
 
   private async getOrderContacts(orderId: string) {
@@ -22,13 +24,16 @@ export class OrdersItemsService {
       select: {
         orderNumber: true,
         customerEmail: true,
-        customer: { select: { email: true, telegramChatId: true } },
+        customer: {
+          select: { email: true, telegramChatId: true, maxUserId: true },
+        },
       },
     });
     return {
       orderNumber: order?.orderNumber ?? orderId,
       customerEmail: order?.customerEmail ?? order?.customer?.email ?? null,
       telegramChatId: order?.customer?.telegramChatId ?? null,
+      maxUserId: order?.customer?.maxUserId ?? null,
     };
   }
 
@@ -111,7 +116,7 @@ export class OrdersItemsService {
         },
       },
     });
-    const { orderNumber, customerEmail, telegramChatId } =
+    const { orderNumber, customerEmail, telegramChatId, maxUserId } =
       await this.getOrderContacts(orderId);
     if (customerEmail)
       this.email
@@ -121,6 +126,8 @@ export class OrdersItemsService {
       this.telegram
         .newDiscussComment(telegramChatId, orderNumber, text)
         .catch(() => {});
+    if (maxUserId)
+      this.max.newDiscussComment(maxUserId, orderNumber, text).catch(() => {});
     return result;
   }
 
@@ -155,7 +162,7 @@ export class OrdersItemsService {
       },
     });
 
-    const { orderNumber, customerEmail, telegramChatId } =
+    const { orderNumber, customerEmail, telegramChatId, maxUserId } =
       await this.getOrderContacts(orderId);
 
     const isAdmin =
@@ -171,6 +178,10 @@ export class OrdersItemsService {
       if (telegramChatId)
         this.telegram
           .newDiscussComment(telegramChatId, orderNumber, text)
+          .catch(() => {});
+      if (maxUserId)
+        this.max
+          .newDiscussComment(maxUserId, orderNumber, text)
           .catch(() => {});
     } else {
       this.email

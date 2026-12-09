@@ -16,6 +16,7 @@ import { AssetsService } from '../assets/assets.service';
 import { ChangeOrderStatusDto } from './dto/change-order-status.dto';
 import { EmailService } from '../email/email.service';
 import { TelegramService } from '../notifications/telegram/telegram.service';
+import { MaxService } from '../notifications/max/max.service';
 import { asDate, toDateString } from '../common/helpers';
 
 type OrderDto = {
@@ -53,6 +54,7 @@ export class OrdersService {
     private readonly prisma: PrismaService,
     private email: EmailService,
     private telegram: TelegramService,
+    private max: MaxService,
     private readonly assets: AssetsService,
   ) {}
 
@@ -578,6 +580,7 @@ export class OrdersService {
       where: { id: dto.userId },
       select: {
         telegramChatId: true,
+        maxUserId: true,
         notifyChannel: true,
       },
     });
@@ -605,6 +608,9 @@ export class OrdersService {
 
     if (user?.notifyChannel === 'TELEGRAM') {
       await this.telegram.orderPlaced(user.telegramChatId, result.number);
+    }
+    if (user?.notifyChannel === 'MAX') {
+      await this.max.orderPlaced(user.maxUserId, result.number);
     }
 
     return result;

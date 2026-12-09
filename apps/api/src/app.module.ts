@@ -16,6 +16,7 @@ import { AdminUsersModule } from './admin/admin-users/admin-users.module';
 import { S3Module } from './s3/s3.module';
 import { AssetsModule } from './assets/assets.module';
 import { TelegramModule } from './notifications/telegram/telegram.module';
+import { MaxModule } from './notifications/max/max.module';
 import { OrdersItemsModule } from './orders/orders-items/orders-items.module';
 import { DaDataModule } from './integrations/da-data/da-data.module';
 import { MoySkladModule } from './integrations/moy-sklad/moy-sklad.module';
@@ -52,6 +53,7 @@ import { BullModule } from '@nestjs/bullmq';
     OrdersModule,
     PrismaModule,
     TelegramModule,
+    MaxModule,
   ],
   providers: [MailerService],
 })

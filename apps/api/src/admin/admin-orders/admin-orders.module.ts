@@ -9,6 +9,7 @@ import { AdminAuthModule } from '../admin-auth/admin-auth.module';
 import { AdminOrdersService } from './admin-orders.service';
 import { EmailModule } from '../../email/email.module';
 import { TelegramModule } from '../../notifications/telegram/telegram.module';
+import { MaxModule } from '../../notifications/max/max.module';
 import { RemindersModule } from '../../reminders/reminders.module';
 
 @Module({
@@ -17,6 +18,7 @@ import { RemindersModule } from '../../reminders/reminders.module';
     ConfigurationModule,
     EmailModule,
     TelegramModule,
+    MaxModule,
     RemindersModule,
     JwtModule.registerAsync({
       imports: [ConfigurationModule],

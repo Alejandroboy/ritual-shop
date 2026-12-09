@@ -29,6 +29,7 @@ export class UsersService {
         createdAt: true,
         updatedAt: true,
         telegramChatId: true,
+        maxUserId: true,
         notifyChannel: true,
         _count: {
           select: {
@@ -148,6 +149,7 @@ export class UsersService {
         kontragentId: true,
         updatedAt: true,
         telegramChatId: true,
+        maxUserId: true,
         notifyChannel: true,
         _count: {
           select: {
