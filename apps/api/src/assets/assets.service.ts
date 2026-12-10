@@ -18,6 +18,7 @@ import { ListAssetsQuery } from './dto/list-assets.query';
 import { OrdersItemsService } from '../orders/orders-items/orders-items.service';
 import { EmailService } from '../email/email.service';
 import { TelegramService } from '../notifications/telegram/telegram.service';
+import { MaxService } from '../notifications/max/max.service';
 import { PhotoAiService } from '../integrations/photo-ai/photo-ai.service';
 
 export type AssetDto = {
@@ -58,6 +59,7 @@ export class AssetsService {
     private readonly ordersItemsService: OrdersItemsService,
     private readonly email: EmailService,
     private readonly telegram: TelegramService,
+    private readonly max: MaxService,
     private readonly photoAi: PhotoAiService,
   ) {}
 
@@ -290,12 +292,15 @@ export class AssetsService {
       select: {
         orderNumber: true,
         customerEmail: true,
-        customer: { select: { email: true, telegramChatId: true } },
+        customer: {
+          select: { email: true, telegramChatId: true, maxUserId: true },
+        },
       },
     });
     const customerEmail =
       order?.customerEmail ?? order?.customer?.email ?? null;
     const telegramChatId = order?.customer?.telegramChatId ?? null;
+    const maxUserId = order?.customer?.maxUserId ?? null;
     if (customerEmail)
       this.email
         .newDiscussComment(customerEmail, orderNumber, 'Добавлен макет')
@@ -303,6 +308,10 @@ export class AssetsService {
     if (telegramChatId)
       this.telegram
         .newDiscussComment(telegramChatId, orderNumber, 'Добавлен макет')
+        .catch(() => {});
+    if (maxUserId)
+      this.max
+        .newDiscussComment(maxUserId, orderNumber, 'Добавлен макет')
         .catch(() => {});
 
     if (isImage && dto.key) {

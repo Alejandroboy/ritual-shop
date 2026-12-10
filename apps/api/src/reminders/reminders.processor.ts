@@ -2,6 +2,7 @@ import { Processor, WorkerHost, InjectQueue } from '@nestjs/bullmq';
 import { Job, Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { TelegramService } from '../notifications/telegram/telegram.service';
+import { MaxService } from '../notifications/max/max.service';
 import {
   REMINDERS_QUEUE,
   jobIdForOrder,
@@ -17,6 +18,7 @@ export class RemindersProcessor extends WorkerHost {
   constructor(
     private readonly prisma: PrismaService,
     private readonly telegram: TelegramService,
+    private readonly max: MaxService,
     private readonly emailService: EmailService,
     @InjectQueue(REMINDERS_QUEUE) private readonly queue: Queue,
   ) {
@@ -47,7 +49,7 @@ export class RemindersProcessor extends WorkerHost {
 
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { telegramChatId: true, email: true },
+      select: { telegramChatId: true, maxUserId: true, email: true },
     });
 
     if (user?.telegramChatId) {
@@ -55,6 +57,10 @@ export class RemindersProcessor extends WorkerHost {
         user.telegramChatId,
         orderNumber,
       );
+    }
+
+    if (user?.maxUserId) {
+      await this.max.orderStatusApprovalReminder(user.maxUserId, orderNumber);
     }
 
     if (user?.email) {

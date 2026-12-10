@@ -7,6 +7,7 @@ export type Me = {
   phone?: string;
   role?: string;
   telegramChatId?: string;
+  maxUserId?: string;
   notifyChannel?: string;
 } | null;
 

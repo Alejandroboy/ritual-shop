@@ -133,6 +133,9 @@ describe('PhotoAiProcessor', () => {
     telegram = {
       photoPreviewReady: jest.fn().mockResolvedValue(undefined),
     };
+    const max = {
+      photoPreviewReady: jest.fn().mockResolvedValue(undefined),
+    };
 
     processor = new PhotoAiProcessor(
       prisma as unknown as PrismaService,
@@ -140,6 +143,7 @@ describe('PhotoAiProcessor', () => {
       speshu as unknown as SpeshuService,
       email as unknown as EmailService,
       telegram as unknown as TelegramService,
+      max as any,
     );
   });
 

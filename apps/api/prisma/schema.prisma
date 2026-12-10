@@ -94,6 +94,7 @@ enum StorageType {
 enum NotifyChannel {
   TELEGRAM
   WHATSAPP
+  MAX
 }
 
 enum AssetStage {
@@ -424,6 +425,7 @@ model User {
 
   notifyChannel  NotifyChannel?
   telegramChatId String?
+  maxUserId      String?
 
   refreshSessions RefreshSession[]
 }

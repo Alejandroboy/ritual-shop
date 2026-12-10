@@ -14,6 +14,7 @@ import { AdminAuthModule } from '../admin/admin-auth/admin-auth.module';
 import { OrdersItemsModule } from '../orders/orders-items/orders-items.module';
 import { EmailModule } from '../email/email.module';
 import { TelegramModule } from '../notifications/telegram/telegram.module';
+import { MaxModule } from '../notifications/max/max.module';
 import { PhotoAiModule } from '../integrations/photo-ai/photo-ai.module';
 
 @Module({
@@ -25,6 +26,7 @@ import { PhotoAiModule } from '../integrations/photo-ai/photo-ai.module';
     OrdersItemsModule,
     EmailModule,
     TelegramModule,
+    MaxModule,
     S3Module,
     PhotoAiModule,
     JwtModule.registerAsync({

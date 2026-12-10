@@ -4,6 +4,7 @@ import { PrismaModule } from '../../prisma/prisma.module';
 import { S3Module } from '../../s3/s3.module';
 import { EmailModule } from '../../email/email.module';
 import { TelegramModule } from '../../notifications/telegram/telegram.module';
+import { MaxModule } from '../../notifications/max/max.module';
 import { SpeshuModule } from '../speshu/speshu.module';
 import { PHOTO_AI_QUEUE } from './photo-ai.constants';
 import { PhotoAiService } from './photo-ai.service';
@@ -17,6 +18,7 @@ import { PhotoAiProcessor } from './photo-ai.processor';
     SpeshuModule,
     EmailModule,
     TelegramModule,
+    MaxModule,
   ],
   providers: [PhotoAiService, PhotoAiProcessor],
   exports: [PhotoAiService],

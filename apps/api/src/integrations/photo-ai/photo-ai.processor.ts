@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { S3Service } from '../../s3/s3.service';
 import { EmailService } from '../../email/email.service';
 import { TelegramService } from '../../notifications/telegram/telegram.service';
+import { MaxService } from '../../notifications/max/max.service';
 import { SpeshuService } from '../speshu/speshu.service';
 import { PHOTO_AI_QUEUE, PhotoAiJobData } from './photo-ai.constants';
 import * as path from 'path';
@@ -22,6 +23,7 @@ export class PhotoAiProcessor extends WorkerHost {
     private readonly speshu: SpeshuService,
     private readonly email: EmailService,
     private readonly telegram: TelegramService,
+    private readonly max: MaxService,
   ) {
     super();
   }
@@ -228,6 +230,7 @@ export class PhotoAiProcessor extends WorkerHost {
           select: {
             email: true,
             telegramChatId: true,
+            maxUserId: true,
             notifyChannel: true,
           },
         },
@@ -252,8 +255,11 @@ export class PhotoAiProcessor extends WorkerHost {
 
     const email = order?.customerEmail ?? order?.customer?.email ?? null;
     const telegramChatId = order?.customer?.telegramChatId ?? null;
+    const maxUserId = order?.customer?.maxUserId ?? null;
     const notifyTelegram =
       order?.customer?.notifyChannel === 'TELEGRAM' && Boolean(telegramChatId);
+    const notifyMax =
+      order?.customer?.notifyChannel === 'MAX' && Boolean(maxUserId);
 
     if (email) {
       await this.email
@@ -275,8 +281,18 @@ export class PhotoAiProcessor extends WorkerHost {
         );
     }
 
+    if (notifyMax) {
+      await this.max
+        .photoPreviewReady(maxUserId, params.orderNumber, previewUrl)
+        .catch((err) =>
+          this.log.warn(
+            `preview max failed for ${params.orderNumber}: ${err.message}`,
+          ),
+        );
+    }
+
     this.log.log(
-      `preview ready notified order=${params.orderNumber} email=${Boolean(email)} telegram=${notifyTelegram}`,
+      `preview ready notified order=${params.orderNumber} email=${Boolean(email)} telegram=${notifyTelegram} max=${notifyMax}`,
     );
   }
 

@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EmailService } from '../../email/email.service';
 import { TelegramService } from '../../notifications/telegram/telegram.service';
+import { MaxService } from '../../notifications/max/max.service';
 import { Prisma, InvoiceStatus, OrderStatus } from '@prisma/client';
 import { AdminOrdersQueryDto } from './dto/admin-orders.query.dto';
 import { RemindersService } from '../../reminders/reminders.service';
@@ -17,6 +18,7 @@ export class AdminOrdersService {
     private prisma: PrismaService,
     private email: EmailService,
     private telegram: TelegramService,
+    private max: MaxService,
     private remindersService: RemindersService,
   ) {}
 
@@ -237,7 +239,11 @@ export class AdminOrdersService {
     const user = prevOrder.customerId
       ? await this.prisma.user.findUnique({
           where: { id: prevOrder.customerId },
-          select: { notifyChannel: true, telegramChatId: true },
+          select: {
+            notifyChannel: true,
+            telegramChatId: true,
+            maxUserId: true,
+          },
         })
       : null;
 
@@ -276,6 +282,14 @@ export class AdminOrdersService {
     if (user?.telegramChatId) {
       await this.telegram.orderStatusChanged(
         user.telegramChatId,
+        prevOrder.number || '',
+        prevOrder.orderStatus,
+        dto.status,
+      );
+    }
+    if (user?.maxUserId) {
+      await this.max.orderStatusChanged(
+        user.maxUserId,
         prevOrder.number || '',
         prevOrder.orderStatus,
         dto.status,
