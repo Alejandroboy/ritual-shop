@@ -47,6 +47,7 @@ describe('PhotoAiProcessor', () => {
   };
   let email: { photoPreviewReady: jest.Mock };
   let telegram: { photoPreviewReady: jest.Mock };
+  let max: { photoPreviewReady: jest.Mock };
   let processor: PhotoAiProcessor;
 
   const sourceAsset = {
@@ -139,7 +140,7 @@ describe('PhotoAiProcessor', () => {
     telegram = {
       photoPreviewReady: jest.fn().mockResolvedValue(undefined),
     };
-    const max = {
+    max = {
       photoPreviewReady: jest.fn().mockResolvedValue(undefined),
     };
 
@@ -390,5 +391,35 @@ describe('PhotoAiProcessor', () => {
     );
     expect(email.photoPreviewReady).toHaveBeenCalled();
     expect(telegram.photoPreviewReady).toHaveBeenCalled();
+    expect(max.photoPreviewReady).not.toHaveBeenCalled();
+  });
+
+  it('notifies Max when notifyChannel is MAX', async () => {
+    prisma.orderItemAsset.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(sourceAsset);
+    prisma.orderItemAsset.create
+      .mockResolvedValueOnce({ id: 'processed-1' })
+      .mockResolvedValueOnce({ id: 'upscaled-1' });
+    prisma.order.findUnique.mockResolvedValue({
+      customerEmail: 'client@example.com',
+      customer: {
+        email: 'client@example.com',
+        telegramChatId: 'tg-1',
+        maxUserId: 'max-user-1',
+        notifyChannel: 'MAX',
+      },
+    });
+
+    await processor.process(job());
+
+    expect(email.photoPreviewReady).toHaveBeenCalled();
+    expect(telegram.photoPreviewReady).not.toHaveBeenCalled();
+    expect(max.photoPreviewReady).toHaveBeenCalledWith(
+      'max-user-1',
+      'ZO66-20261208-0001',
+      'https://ritual.example/account/order-1/items/item-1',
+    );
   });
 });
