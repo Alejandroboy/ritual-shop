@@ -55,9 +55,9 @@ describe('AssetsService.startPhotoAi', () => {
   it('throws NotFound when ORIGINAL photo is missing', async () => {
     prisma.orderItemAsset.findFirst.mockResolvedValue(null);
 
-    await expect(
-      service.startPhotoAi('order-1', 'item-1'),
-    ).rejects.toThrow('ORIGINAL photo not found for this item');
+    await expect(service.startPhotoAi('order-1', 'item-1')).rejects.toThrow(
+      'ORIGINAL photo not found for this item',
+    );
     expect(photoAi.enqueueOriginalPhoto).not.toHaveBeenCalled();
   });
 
