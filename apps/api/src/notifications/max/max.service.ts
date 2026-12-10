@@ -153,4 +153,15 @@ export class MaxService implements OnModuleInit {
       `Напоминание: заказ №${orderNumber} ждёт согласования макета.\nПожалуйста откройте личный кабинет и подтвердите.${link}`,
     );
   }
+
+  async photoPreviewReady(
+    userId: string | null,
+    orderNumber: string,
+    previewUrl: string,
+  ) {
+    return this.sendMessage(
+      userId,
+      `Превью фото по заказу №${orderNumber} готово.\nОткрыть: ${previewUrl}`,
+    );
+  }
 }

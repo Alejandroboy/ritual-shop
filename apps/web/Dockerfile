@@ -8,7 +8,7 @@ RUN test -x node_modules/.bin/next || (ls -la node_modules/.bin; echo "NO next" 
 
 COPY . .
 
-RUN yarn build
+RUN NODE_OPTIONS=--max-old-space-size=768 yarn build
 RUN test -d /app/.next/standalone || (ls -la /app/.next && echo "NO .next/standalone" && exit 1)
 
 RUN yarn install --production --ignore-scripts --prefer-offline

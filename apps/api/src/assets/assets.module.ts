@@ -15,6 +15,7 @@ import { OrdersItemsModule } from '../orders/orders-items/orders-items.module';
 import { EmailModule } from '../email/email.module';
 import { TelegramModule } from '../notifications/telegram/telegram.module';
 import { MaxModule } from '../notifications/max/max.module';
+import { PhotoAiModule } from '../integrations/photo-ai/photo-ai.module';
 
 @Module({
   controllers: [AssetsController, OrderItemAssetsController],
@@ -27,6 +28,7 @@ import { MaxModule } from '../notifications/max/max.module';
     TelegramModule,
     MaxModule,
     S3Module,
+    PhotoAiModule,
     JwtModule.registerAsync({
       imports: [ConfigurationModule],
       inject: [ConfigurationService],

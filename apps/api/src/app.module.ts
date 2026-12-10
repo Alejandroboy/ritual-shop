@@ -23,6 +23,8 @@ import { MoySkladModule } from './integrations/moy-sklad/moy-sklad.module';
 import { SyncModule } from './sync/sync.module';
 import { RemindersModule } from './reminders/reminders.module';
 import { BullModule } from '@nestjs/bullmq';
+import { PhotoAiModule } from './integrations/photo-ai/photo-ai.module';
+import { SpeshuModule } from './integrations/speshu/speshu.module';
 
 @Module({
   imports: [
@@ -35,6 +37,8 @@ import { BullModule } from '@nestjs/bullmq';
     OrdersItemsModule,
     DaDataModule,
     MoySkladModule,
+    SpeshuModule,
+    PhotoAiModule,
     SyncModule,
     S3Module,
     RemindersModule,

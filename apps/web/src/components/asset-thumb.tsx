@@ -19,7 +19,12 @@ type AssetThumbProps = {
   onDelete?: () => void;
 };
 
-export function AssetThumb({ asset, size, onDelete }: AssetThumbProps) {
+export function AssetThumb({
+  asset,
+  size,
+  onDelete,
+  hideDownload,
+}: AssetThumbProps) {
   const [url, setUrl] = React.useState<string | null>(
     asset.thumbUrl ?? asset.viewUrl ?? null,
   );
@@ -41,8 +46,9 @@ export function AssetThumb({ asset, size, onDelete }: AssetThumbProps) {
   }, [asset.id, asset.thumbKey, asset.s3Key, asset.thumbUrl, asset.viewUrl]);
 
   React.useEffect(() => {
+    if (hideDownload) return;
     getAssetUrl(asset.id, true).then(({ url }) => setDownloadUrl(url));
-  }, [asset.id]);
+  }, [asset.id, hideDownload]);
 
   if (!url) {
     return (
@@ -65,9 +71,11 @@ export function AssetThumb({ asset, size, onDelete }: AssetThumbProps) {
         unoptimized
       />
       <div className="flex gap-2 mt-1 flex-col items-start">
-        <a href={downloadUrl} target="_blank" className="underline text-sm">
-          Скачать файл
-        </a>
+        {!hideDownload && downloadUrl && (
+          <a href={downloadUrl} target="_blank" className="underline text-sm">
+            Скачать файл
+          </a>
+        )}
         {onDelete && (
           <button
             onClick={onDelete}

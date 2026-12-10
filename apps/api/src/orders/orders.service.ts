@@ -574,6 +574,20 @@ export class OrdersService {
           });
         }),
       );
+
+      for (const asset of item.assets) {
+        const isOriginalImage =
+          asset.stage === 'ORIGINAL' &&
+          (!asset.contentType || asset.contentType.startsWith('image/'));
+        if (!isOriginalImage) continue;
+        this.assets
+          .enqueuePhotoAiForOriginal(result.id, item.id, asset.id)
+          .catch((err) =>
+            console.warn(
+              `Photo AI enqueue failed for asset ${asset.id}: ${err.message}`,
+            ),
+          );
+      }
     }
 
     const user = await this.prisma.user.findUnique({

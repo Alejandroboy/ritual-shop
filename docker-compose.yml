@@ -21,24 +21,19 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    ports:
-      - "${POSTGRES_HOST_PORT}:5432"
+    # Not published on the host — reach via docker network only
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}" ]
       interval: 5s
       timeout: 3s
       retries: 20
-  #    networks: [ stack ]
 
   redis:
     image: redis:7-alpine
     command: [ "redis-server", "--appendonly", "yes" ]
     restart: unless-stopped
-    ports:
-      - "${REDIS_HOST_PORT}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -46,20 +41,21 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-#    networks: [ stack ]
 
+  # Optional catch-all SMTP for test stands. Point SMTP_HOST=mailhog SMTP_PORT=1025.
+  # UI is not published; inspect with: docker compose exec mailhog ...
   mailhog:
     image: mailhog/mailhog:latest
     restart: unless-stopped
-    ports:
-      - "${MAILHOG_SMTP_PORT}:1025"  # SMTP
-      - "${MAILHOG_UI_PORT}:8025"    # Web UI
+    expose:
+      - "1025"
+      - "8025"
     healthcheck:
       test: [ "CMD", "nc", "-z", "localhost", "1025" ]
       interval: 5s
       timeout: 3s
       retries: 20
-#    networks: [ stack ]
+
   api:
     build:
       context: ./apps/api
@@ -71,10 +67,14 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
     depends_on:
-      - db
-    ports:
-      - "3001:3001"
-#    networks: [ stack ]
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    expose:
+      - "3001"
+    restart: unless-stopped
+
   web:
     build:
       context: ./apps/web
@@ -85,15 +85,13 @@ services:
       PORT: "3000"
       API_BASE: "http://api:3001/api"
       NEXT_PUBLIC_API_BASE: "/api"
+      DOCKER: "1"
+      INTERNAL_API_ORIGIN: "http://api:3001"
     depends_on:
       - api
-    ports:
-      - "3000:3000"
-
-
-networks:
-  stack:
-    driver: bridge
+    expose:
+      - "3000"
+    restart: unless-stopped
 
 volumes:
   pg_data:

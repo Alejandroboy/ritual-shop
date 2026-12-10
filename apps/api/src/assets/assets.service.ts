@@ -19,6 +19,7 @@ import { OrdersItemsService } from '../orders/orders-items/orders-items.service'
 import { EmailService } from '../email/email.service';
 import { TelegramService } from '../notifications/telegram/telegram.service';
 import { MaxService } from '../notifications/max/max.service';
+import { PhotoAiService } from '../integrations/photo-ai/photo-ai.service';
 
 export type AssetDto = {
   id: string;
@@ -59,6 +60,7 @@ export class AssetsService {
     private readonly email: EmailService,
     private readonly telegram: TelegramService,
     private readonly max: MaxService,
+    private readonly photoAi: PhotoAiService,
   ) {}
 
   private async assertItemBelongsToOrder(orderId: string, itemId: string) {
@@ -111,6 +113,16 @@ export class AssetsService {
     if (a.stage === 'RETOUCHED') {
       if (!baseName.endsWith('_retouch')) {
         baseName = `${baseName}_retouch`;
+      }
+    }
+    if (a.stage === 'PROCESSED') {
+      if (!baseName.endsWith('_preview') && !baseName.endsWith('_processed')) {
+        baseName = `${baseName}_preview`;
+      }
+    }
+    if (a.stage === 'UPSCALED') {
+      if (!baseName.endsWith('_upscaled')) {
+        baseName = `${baseName}_upscaled`;
       }
     }
 
@@ -194,6 +206,10 @@ export class AssetsService {
     }
 
     return asset;
+  }
+
+  enqueuePhotoAiForOriginal(orderId: string, itemId: string, assetId: string) {
+    return this.photoAi.enqueueOriginalPhoto({ assetId, orderId, itemId });
   }
 
   async createRetouchFromS3(
@@ -328,21 +344,43 @@ export class AssetsService {
 
       const originals = assets.filter((a) => a.stage === 'ORIGINAL');
       const retouched = assets.filter((a) => a.stage === 'RETOUCHED');
+      const processed = assets.filter((a) => a.stage === 'PROCESSED');
+      const upscaled = assets.filter((a) => a.stage === 'UPSCALED');
 
-      const byOriginal = new Map<string, OrderItemAsset[]>();
+      const retouchesByOriginal = new Map<string, OrderItemAsset[]>();
+      const processedByOriginal = new Map<string, OrderItemAsset[]>();
+      const upscaledByOriginal = new Map<string, OrderItemAsset[]>();
 
       for (const r of retouched) {
         if (!r.derivedFromId) continue;
-        const list = byOriginal.get(r.derivedFromId) ?? [];
+        const list = retouchesByOriginal.get(r.derivedFromId) ?? [];
         list.push(r);
-        byOriginal.set(r.derivedFromId, list);
+        retouchesByOriginal.set(r.derivedFromId, list);
+      }
+
+      for (const p of processed) {
+        if (!p.derivedFromId) continue;
+        const list = processedByOriginal.get(p.derivedFromId) ?? [];
+        list.push(p);
+        processedByOriginal.set(p.derivedFromId, list);
+      }
+
+      for (const u of upscaled) {
+        if (!u.derivedFromId) continue;
+        const list = upscaledByOriginal.get(u.derivedFromId) ?? [];
+        list.push(u);
+        upscaledByOriginal.set(u.derivedFromId, list);
       }
 
       return Promise.all(
         originals.map(async (o) => {
-          const rs = byOriginal.get(o.id) ?? [];
+          const rs = retouchesByOriginal.get(o.id) ?? [];
+          const ps = processedByOriginal.get(o.id) ?? [];
+          const us = upscaledByOriginal.get(o.id) ?? [];
           return {
             original: await this.toDtoWithUrls(o),
+            processed: await Promise.all(ps.map((p) => this.toDtoWithUrls(p))),
+            upscaled: await Promise.all(us.map((u) => this.toDtoWithUrls(u))),
             retouches: await Promise.all(rs.map((r) => this.toDtoWithUrls(r))),
           };
         }),
