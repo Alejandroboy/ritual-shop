@@ -574,7 +574,6 @@ export class OrdersService {
           });
         }),
       );
-
     }
 
     const user = await this.prisma.user.findUnique({

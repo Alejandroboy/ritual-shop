@@ -201,16 +201,20 @@ export class PhotoAiProcessor extends WorkerHost {
 
     for (const d of derivatives) {
       if (d.key) {
-        await this.s3.deleteObject(d.bucket, d.key).catch((err) =>
-          this.log.warn(`S3 delete failed for ${d.key}: ${err.message}`),
-        );
+        await this.s3
+          .deleteObject(d.bucket, d.key)
+          .catch((err) =>
+            this.log.warn(`S3 delete failed for ${d.key}: ${err.message}`),
+          );
       }
       if (d.thumbKey) {
-        await this.s3.deleteObject(d.bucket, d.thumbKey).catch((err) =>
-          this.log.warn(
-            `S3 delete failed for thumb ${d.thumbKey}: ${err.message}`,
-          ),
-        );
+        await this.s3
+          .deleteObject(d.bucket, d.thumbKey)
+          .catch((err) =>
+            this.log.warn(
+              `S3 delete failed for thumb ${d.thumbKey}: ${err.message}`,
+            ),
+          );
       }
     }
 

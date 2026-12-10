@@ -41,7 +41,10 @@ export class PhotoAiService {
         state === 'waiting'
       ) {
         this.log.log(`skip duplicate job ${jobId} state=${state}`);
-        return { enqueued: false, reason: state as 'completed' | 'active' | 'waiting' };
+        return {
+          enqueued: false,
+          reason: state as 'completed' | 'active' | 'waiting',
+        };
       } else {
         await existing.remove().catch(() => undefined);
       }
