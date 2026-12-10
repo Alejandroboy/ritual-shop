@@ -15,8 +15,10 @@ describe('PhotoAiProcessor', () => {
   let prisma: {
     orderItemAsset: {
       findFirst: jest.Mock;
+      findMany: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
+      deleteMany: jest.Mock;
     };
     orderItem: {
       update: jest.Mock;
@@ -33,6 +35,7 @@ describe('PhotoAiProcessor', () => {
     makeKey: jest.Mock;
     putObject: jest.Mock;
     generateThumb: jest.Mock;
+    deleteObject: jest.Mock;
   };
   let speshu: {
     enabled: boolean;
@@ -70,8 +73,10 @@ describe('PhotoAiProcessor', () => {
     prisma = {
       orderItemAsset: {
         findFirst: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn(),
         update: jest.fn(),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       orderItem: {
         update: jest.fn().mockResolvedValue({}),
@@ -99,6 +104,7 @@ describe('PhotoAiProcessor', () => {
         .mockReturnValueOnce('orders/upscaled-key.png'),
       putObject: jest.fn().mockResolvedValue(undefined),
       generateThumb: jest.fn().mockResolvedValue('orders/thumb.png'),
+      deleteObject: jest.fn().mockResolvedValue(undefined),
     };
 
     speshu = {
@@ -219,6 +225,44 @@ describe('PhotoAiProcessor', () => {
     );
   });
 
+  it('passes manager prompt hint to Claude and force-clears old derivatives', async () => {
+    prisma.orderItemAsset.findMany.mockResolvedValue([
+      {
+        id: 'old-p',
+        bucket: 'test-bucket',
+        key: 'old-preview.png',
+        thumbKey: null,
+      },
+    ]);
+    prisma.orderItemAsset.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(sourceAsset);
+    prisma.orderItemAsset.create
+      .mockResolvedValueOnce({ id: 'processed-1' })
+      .mockResolvedValueOnce({ id: 'upscaled-1' });
+    prisma.orderItemAsset.update.mockResolvedValue({});
+
+    await processor.process(
+      job({
+        ...jobData,
+        force: true,
+        promptHint: 'убери пятна на лице',
+      }),
+    );
+
+    expect(prisma.orderItemAsset.deleteMany).toHaveBeenCalled();
+    expect(s3.deleteObject).toHaveBeenCalledWith(
+      'test-bucket',
+      'old-preview.png',
+    );
+    expect(speshu.writeEnhancementPrompt).toHaveBeenCalledWith(
+      Buffer.from('original-bytes'),
+      'image/jpeg',
+      'убери пятна на лице',
+    );
+  });
+
   it('saves Grok preview as PROCESSED and upscale as UPSCALED', async () => {
     prisma.orderItemAsset.findFirst
       .mockResolvedValueOnce(null)
@@ -231,6 +275,11 @@ describe('PhotoAiProcessor', () => {
 
     await processor.process(job());
 
+    expect(speshu.writeEnhancementPrompt).toHaveBeenCalledWith(
+      Buffer.from('original-bytes'),
+      'image/jpeg',
+      undefined,
+    );
     expect(speshu.enhanceWithGrok).toHaveBeenCalledWith(
       'https://cdn.speshu/original.jpg',
       'enhance face details naturally',

@@ -212,6 +212,46 @@ export class AssetsService {
     return this.photoAi.enqueueOriginalPhoto({ assetId, orderId, itemId });
   }
 
+  async startPhotoAi(
+    orderId: string,
+    itemId: string,
+    opts?: { promptHint?: string | null; assetId?: string },
+  ) {
+    await this.assertItemBelongsToOrder(orderId, itemId);
+
+    const where = {
+      orderItemId: itemId,
+      stage: 'ORIGINAL' as const,
+      ...(opts?.assetId ? { id: opts.assetId } : {}),
+    };
+    const original = await this.prisma.orderItemAsset.findFirst({
+      where,
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, contentType: true },
+    });
+    if (!original) {
+      throw new NotFoundException('ORIGINAL photo not found for this item');
+    }
+    if (original.contentType && !original.contentType.startsWith('image/')) {
+      throw new BadRequestException('Photo AI only supports image originals');
+    }
+
+    const hint = opts?.promptHint?.trim() || null;
+    const result = await this.photoAi.enqueueOriginalPhoto({
+      assetId: original.id,
+      orderId,
+      itemId,
+      promptHint: hint,
+      force: true,
+    });
+
+    return {
+      ok: true,
+      assetId: original.id,
+      ...result,
+    };
+  }
+
   async createRetouchFromS3(
     orderId: string,
     itemId: string,

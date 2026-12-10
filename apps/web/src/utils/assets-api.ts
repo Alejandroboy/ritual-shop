@@ -121,3 +121,29 @@ export async function fetchAssetPairs(orderId: string, itemId: string) {
   const pairs = await res.json();
   return pairs as AssetPair[];
 }
+
+export async function startPhotoAi(
+  orderId: string,
+  itemId: string,
+  opts?: { promptHint?: string; assetId?: string },
+) {
+  const res = await fetch(
+    `/api/orders/${orderId}/items/${itemId}/assets/photo-ai`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(opts ?? {}),
+    },
+  );
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(text || 'Failed to start photo AI');
+  }
+  return res.json() as Promise<{
+    ok: boolean;
+    assetId: string;
+    enqueued: boolean;
+    jobId?: string;
+    reason?: string;
+  }>;
+}

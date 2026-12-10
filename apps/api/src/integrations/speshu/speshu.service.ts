@@ -92,8 +92,13 @@ export class SpeshuService {
   async writeEnhancementPrompt(
     image: Buffer,
     contentType = 'image/jpeg',
+    promptHint?: string | null,
   ): Promise<string> {
     const mediaType = this.normalizeImageMediaType(contentType);
+    const hint = promptHint?.trim();
+    const userText = hint
+      ? `Указания менеджера:\n${hint}\n\nСоставь по ним и по фото итоговый промпт для улучшения. Напиши только промпт, без пояснений.`
+      : 'Напиши только итоговый промпт для улучшения этого фото, без пояснений.';
     try {
       const res = await this.client().post('/chat/completions', {
         model: SPESHU_CLAUDE_MODEL,
@@ -104,7 +109,7 @@ export class SpeshuService {
             content: [
               {
                 type: 'text',
-                text: 'Напиши только итоговый промпт для улучшения этого фото, без пояснений.',
+                text: userText,
               },
               {
                 type: 'image',

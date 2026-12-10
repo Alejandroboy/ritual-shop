@@ -22,18 +22,29 @@ export class PhotoAiService {
       this.log.warn(
         `skip photo-ai enqueue assetId=${data.assetId}: SpeShu disabled`,
       );
-      return;
+      return { enqueued: false, reason: 'disabled' as const };
     }
 
     const jobId = jobIdForAsset(data.assetId);
     const existing = await this.queue.getJob(jobId);
     if (existing) {
       const state = await existing.getState();
-      if (state === 'completed' || state === 'active' || state === 'waiting') {
+      if (data.force) {
+        if (state === 'active') {
+          this.log.log(`skip force enqueue ${jobId}: already active`);
+          return { enqueued: false, reason: 'active' as const };
+        }
+        await existing.remove().catch(() => undefined);
+      } else if (
+        state === 'completed' ||
+        state === 'active' ||
+        state === 'waiting'
+      ) {
         this.log.log(`skip duplicate job ${jobId} state=${state}`);
-        return;
+        return { enqueued: false, reason: state as 'completed' | 'active' | 'waiting' };
+      } else {
+        await existing.remove().catch(() => undefined);
       }
-      await existing.remove().catch(() => undefined);
     }
 
     await this.queue.add('process-photo', data, {
@@ -44,6 +55,9 @@ export class PhotoAiService {
       removeOnFail: 50,
     });
 
-    this.log.log(`enqueued photo-ai job ${jobId}`);
+    this.log.log(
+      `enqueued photo-ai job ${jobId} force=${Boolean(data.force)} hint=${Boolean(data.promptHint)}`,
+    );
+    return { enqueued: true as const, jobId };
   }
 }

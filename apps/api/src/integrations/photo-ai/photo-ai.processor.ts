@@ -29,9 +29,9 @@ export class PhotoAiProcessor extends WorkerHost {
   }
 
   async process(job: Job<PhotoAiJobData>) {
-    const { assetId, orderId, itemId } = job.data;
+    const { assetId, orderId, itemId, promptHint, force } = job.data;
     this.log.log(
-      `process job id=${job.id} assetId=${assetId} orderId=${orderId}`,
+      `process job id=${job.id} assetId=${assetId} orderId=${orderId} force=${Boolean(force)} hint=${Boolean(promptHint)}`,
     );
 
     if (!this.speshu.enabled) {
@@ -39,7 +39,11 @@ export class PhotoAiProcessor extends WorkerHost {
       return;
     }
 
-    const existingProcessed = await this.prisma.orderItemAsset.findFirst({
+    if (force) {
+      await this.removeDerivatives(assetId);
+    }
+
+    let existingProcessed = await this.prisma.orderItemAsset.findFirst({
       where: { derivedFromId: assetId, stage: 'PROCESSED' },
       select: {
         id: true,
@@ -49,7 +53,7 @@ export class PhotoAiProcessor extends WorkerHost {
         fileName: true,
       },
     });
-    const existingUpscaled = await this.prisma.orderItemAsset.findFirst({
+    let existingUpscaled = await this.prisma.orderItemAsset.findFirst({
       where: { derivedFromId: assetId, stage: 'UPSCALED' },
       select: { id: true },
     });
@@ -114,9 +118,10 @@ export class PhotoAiProcessor extends WorkerHost {
       const enhancementPrompt = await this.speshu.writeEnhancementPrompt(
         originalBuffer,
         contentType,
+        promptHint,
       );
       this.log.log(
-        `claude prompt ready assetId=${assetId} len=${enhancementPrompt.length}`,
+        `claude prompt ready assetId=${assetId} len=${enhancementPrompt.length} hint=${Boolean(promptHint)}`,
       );
 
       grokResultUrl = await this.speshu.enhanceWithGrok(
@@ -182,6 +187,42 @@ export class PhotoAiProcessor extends WorkerHost {
       itemId,
       orderNumber,
     });
+  }
+
+  private async removeDerivatives(assetId: string) {
+    const derivatives = await this.prisma.orderItemAsset.findMany({
+      where: {
+        derivedFromId: assetId,
+        stage: { in: ['PROCESSED', 'UPSCALED'] },
+      },
+      select: { id: true, bucket: true, key: true, thumbKey: true },
+    });
+    if (!derivatives.length) return;
+
+    for (const d of derivatives) {
+      if (d.key) {
+        await this.s3.deleteObject(d.bucket, d.key).catch((err) =>
+          this.log.warn(`S3 delete failed for ${d.key}: ${err.message}`),
+        );
+      }
+      if (d.thumbKey) {
+        await this.s3.deleteObject(d.bucket, d.thumbKey).catch((err) =>
+          this.log.warn(
+            `S3 delete failed for thumb ${d.thumbKey}: ${err.message}`,
+          ),
+        );
+      }
+    }
+
+    await this.prisma.orderItemAsset.deleteMany({
+      where: {
+        derivedFromId: assetId,
+        stage: { in: ['PROCESSED', 'UPSCALED'] },
+      },
+    });
+    this.log.log(
+      `removed ${derivatives.length} derivative(s) for original ${assetId}`,
+    );
   }
 
   private async ensurePreviewDiscussComment(params: {

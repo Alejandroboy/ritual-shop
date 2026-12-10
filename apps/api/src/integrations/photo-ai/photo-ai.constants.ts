@@ -7,4 +7,8 @@ export type PhotoAiJobData = {
   assetId: string;
   orderId: string;
   itemId: string;
+  /** Manager notes used by Claude when composing the Grok prompt. */
+  promptHint?: string | null;
+  /** Drop existing PROCESSED/UPSCALED and re-run the pipeline. */
+  force?: boolean;
 };

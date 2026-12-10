@@ -55,10 +55,11 @@ describe('PhotoAiService', () => {
     };
     queue.getJob.mockResolvedValue(existing);
 
-    await service.enqueueOriginalPhoto(data);
+    const result = await service.enqueueOriginalPhoto(data);
 
     expect(existing.remove).not.toHaveBeenCalled();
     expect(queue.add).not.toHaveBeenCalled();
+    expect(result).toEqual({ enqueued: false, reason: 'active' });
   });
 
   it('replaces a failed job and enqueues again', async () => {
@@ -72,5 +73,30 @@ describe('PhotoAiService', () => {
 
     expect(existing.remove).toHaveBeenCalled();
     expect(queue.add).toHaveBeenCalled();
+  });
+
+  it('force-replaces a completed job', async () => {
+    const existing = {
+      getState: jest.fn().mockResolvedValue('completed'),
+      remove: jest.fn().mockResolvedValue(undefined),
+    };
+    queue.getJob.mockResolvedValue(existing);
+
+    const result = await service.enqueueOriginalPhoto({
+      ...data,
+      force: true,
+      promptHint: 'сделай фон светлее',
+    });
+
+    expect(existing.remove).toHaveBeenCalled();
+    expect(queue.add).toHaveBeenCalledWith(
+      'process-photo',
+      expect.objectContaining({
+        force: true,
+        promptHint: 'сделай фон светлее',
+      }),
+      expect.objectContaining({ jobId: 'photo-ai-asset-1' }),
+    );
+    expect(result).toEqual({ enqueued: true, jobId: 'photo-ai-asset-1' });
   });
 });

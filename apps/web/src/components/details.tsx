@@ -18,7 +18,12 @@ import {
 } from '@utils';
 import { AssetThumb } from './asset-thumb';
 import { UploadAsset } from './upload-assets';
-import { AssetPair, fetchAssetPairs, removeAsset } from '../utils/assets-api';
+import {
+  AssetPair,
+  fetchAssetPairs,
+  removeAsset,
+  startPhotoAi,
+} from '../utils/assets-api';
 import { useAppStore } from '@state';
 import { Board } from './board';
 
@@ -40,6 +45,10 @@ export function OrderItemsDetails({
     (u) => adminApiFetch(u).then((r) => r.json()),
   );
   const [pairs, setPairs] = React.useState<AssetPair[]>([]);
+  const [photoAiBusy, setPhotoAiBusy] = React.useState(false);
+  const [showPromptForm, setShowPromptForm] = React.useState(false);
+  const [promptHint, setPromptHint] = React.useState('');
+  const [photoAiError, setPhotoAiError] = React.useState<string | null>(null);
 
   const approvalSku = data?.approveNeeded
     ? getApprovalOption()?.skuCode
@@ -142,6 +151,36 @@ export function OrderItemsDetails({
 
   const itemPrice = formatMinor(getItemPrice(data));
 
+  const runPhotoAi = async (hint?: string) => {
+    if (!id || !itemId || photoAiBusy) return;
+    setPhotoAiBusy(true);
+    setPhotoAiError(null);
+    try {
+      const result = await startPhotoAi(id, itemId, {
+        promptHint: hint?.trim() || undefined,
+      });
+      if (!result.enqueued) {
+        setPhotoAiError(
+          result.reason === 'active'
+            ? 'Обработка уже выполняется'
+            : result.reason === 'disabled'
+              ? 'SpeShu отключён'
+              : 'Не удалось поставить в очередь',
+        );
+        return;
+      }
+      setShowPromptForm(false);
+      setPromptHint('');
+      await reload();
+    } catch (err) {
+      setPhotoAiError(
+        err instanceof Error ? err.message : 'Ошибка запуска обработки',
+      );
+    } finally {
+      setPhotoAiBusy(false);
+    }
+  };
+
   return (
     <div className="p-3 my-2 flex justify-between" data-qa="details">
       <div className="mr-[20px]">
@@ -242,7 +281,7 @@ export function OrderItemsDetails({
         )}
         <>
           {pairs.map(
-            ({ original, processed = [], upscaled = [], retouches }) => (
+            ({ original, upscaled = [], retouches }) => (
               <div key={original.id} className="rounded-2xl shadow p-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -296,42 +335,6 @@ export function OrderItemsDetails({
                     </div>
                   )}
                 </div>
-                {processed.length > 0 && (
-                  <>
-                    <div className="font-medium mt-3">Превью</div>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-2">
-                      {processed.map((item) => (
-                        <div key={item.id}>
-                          {item.createdAt && (
-                            <div className="text-xs text-gray-500 mb-1">
-                              {new Date(item.createdAt).toLocaleString(
-                                'ru-RU',
-                                {
-                                  year: 'numeric',
-                                  month: 'short',
-                                  day: 'numeric',
-                                  hour: 'numeric',
-                                  minute: 'numeric',
-                                },
-                              )}
-                            </div>
-                          )}
-                          <AssetThumb
-                            asset={{
-                              id: item.id,
-                              originalName: item.originalName,
-                              contentType: item.contentType,
-                              thumbUrl: item.thumbUrl,
-                              viewUrl: item.viewUrl,
-                            }}
-                            size={140}
-                            primary={item.primary}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
                 {data.approveNeeded && data.approvalStage && (
                   <p>{approvalStageLabel(data.approvalStage)}</p>
                 )}
@@ -379,6 +382,57 @@ export function OrderItemsDetails({
                     <div>{data.discussComment}</div>
                   </div>
                 )}
+                <div className="mt-3 flex flex-col gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className={`px-3 py-1 border rounded-md ${photoAiBusy ? 'opacity-60 cursor-wait' : 'cursor-pointer'}`}
+                      disabled={photoAiBusy}
+                      onClick={() => runPhotoAi()}
+                    >
+                      {photoAiBusy ? 'Обработка…' : 'Обработать фото'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`px-3 py-1 border rounded-md ${photoAiBusy ? 'opacity-60 cursor-wait' : 'cursor-pointer'}`}
+                      disabled={photoAiBusy}
+                      onClick={() => {
+                        setShowPromptForm((v) => !v);
+                        setPhotoAiError(null);
+                      }}
+                    >
+                      С инструкцией
+                    </button>
+                  </div>
+                  {showPromptForm && (
+                    <div className="flex flex-col gap-2 max-w-md">
+                      <textarea
+                        className="border rounded-md p-2 text-sm min-h-[90px]"
+                        placeholder="Текст, из которого Claude составит промпт для улучшения"
+                        value={promptHint}
+                        disabled={photoAiBusy}
+                        onChange={(e) => setPromptHint(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className={`self-start px-3 py-1 border rounded-md ${photoAiBusy || !promptHint.trim() ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                        disabled={photoAiBusy || !promptHint.trim()}
+                        onClick={() => runPhotoAi(promptHint)}
+                      >
+                        Запустить с инструкцией
+                      </button>
+                    </div>
+                  )}
+                  {photoAiError && (
+                    <div className="text-sm text-red-600">{photoAiError}</div>
+                  )}
+                  {upscaled.length === 0 && (
+                    <div className="text-xs text-gray-500">
+                      Claude → Grok → апскейл. Клиент получит превью после
+                      завершения.
+                    </div>
+                  )}
+                </div>
                 {data.approved ? (
                   <p>
                     <b>Согласовано</b>

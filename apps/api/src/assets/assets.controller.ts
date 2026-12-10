@@ -15,6 +15,7 @@ import { AssetsService } from './assets.service';
 import { IsString } from 'class-validator';
 import { CreateAssetDto } from './dto/create-asset.dto';
 import { ListAssetsQuery } from './dto/list-assets.query';
+import { StartPhotoAiDto } from './dto/start-photo-ai.dto';
 
 export class CreateRetouchDto extends CreateAssetDto {
   @IsString() sourceAssetId!: string;
@@ -56,6 +57,18 @@ export class OrderItemAssetsController {
     @Body() dto: CreateRetouchDto,
   ) {
     return this.assets.createRetouchFromS3(orderId, itemId, dto);
+  }
+
+  @Post('photo-ai')
+  async startPhotoAi(
+    @Param('orderId') orderId: string,
+    @Param('itemId') itemId: string,
+    @Body() dto: StartPhotoAiDto,
+  ) {
+    return this.assets.startPhotoAi(orderId, itemId, {
+      promptHint: dto.promptHint,
+      assetId: dto.assetId,
+    });
   }
 
   @Patch(':assetId/primary')

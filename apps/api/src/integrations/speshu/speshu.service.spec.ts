@@ -115,6 +115,26 @@ describe('SpeshuService', () => {
     });
   });
 
+  it('writeEnhancementPrompt includes manager hint in the user text', async () => {
+    const service = createService();
+    http.post.mockResolvedValue({
+      data: {
+        choices: [{ message: { content: 'prompt with soft light' } }],
+      },
+    });
+
+    await service.writeEnhancementPrompt(
+      Buffer.from('img'),
+      'image/jpeg',
+      'сделай фон светлее',
+    );
+
+    const body = http.post.mock.calls[0][1];
+    const userText = body.messages[1].content[0].text as string;
+    expect(userText).toContain('сделай фон светлее');
+    expect(userText).toContain('Указания менеджера');
+  });
+
   it('writeEnhancementPrompt throws on empty Claude content', async () => {
     const service = createService();
     http.post.mockResolvedValue({
