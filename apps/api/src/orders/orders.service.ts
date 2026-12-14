@@ -600,9 +600,7 @@ export class OrdersService {
         finishLabel: result.items?.finish || '',
       };
       // Notifications must not fail checkout (SMTP may be blocked on the host).
-      this.email
-        .orderPlacedAdmin('art-memory@yandex', order)
-        .catch(() => {});
+      this.email.orderPlacedAdmin('art-memory@yandex', order).catch(() => {});
       this.email
         .orderPlaced(result.customerEmail || '', result.number || '')
         .catch(() => {});
