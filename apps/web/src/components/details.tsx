@@ -49,6 +49,7 @@ export function OrderItemsDetails({
   const [showPromptForm, setShowPromptForm] = React.useState(false);
   const [promptHint, setPromptHint] = React.useState('');
   const [photoAiError, setPhotoAiError] = React.useState<string | null>(null);
+  const photoAiBaselineRef = React.useRef<Record<string, string[]>>({});
 
   const approvalSku = data?.approveNeeded
     ? getApprovalOption()?.skuCode
@@ -86,6 +87,49 @@ export function OrderItemsDetails({
       relevantJobs.length > 0 && relevantJobs.every((j) => j.state === 'done');
     if (allDone) reload();
   }, [queue]);
+
+  React.useEffect(() => {
+    if (!photoAiBusy || !id || !itemId) return;
+
+    let cancelled = false;
+    const startedAt = Date.now();
+    const TIMEOUT_MS = 15 * 60 * 1000;
+
+    const tick = async () => {
+      try {
+        const fresh = await fetchAssetPairs(id, itemId);
+        if (cancelled) return;
+        setPairs(fresh);
+
+        const hasNewUpscale = fresh.some((pair) => {
+          const baseline = photoAiBaselineRef.current[pair.original.id] ?? [];
+          return (pair.upscaled ?? []).some((u) => !baseline.includes(u.id));
+        });
+
+        if (hasNewUpscale) {
+          setPhotoAiBusy(false);
+          await mutate();
+          return;
+        }
+
+        if (Date.now() - startedAt > TIMEOUT_MS) {
+          setPhotoAiBusy(false);
+          setPhotoAiError(
+            'Обработка занимает слишком долго. Обновите страницу или запустите снова.',
+          );
+        }
+      } catch {
+        // keep polling; transient network errors should not stop the loader
+      }
+    };
+
+    void tick();
+    const interval = window.setInterval(tick, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [photoAiBusy, id, itemId, mutate]);
 
   if (isLoading) {
     return <div>Загрузка.....</div>;
@@ -155,11 +199,18 @@ export function OrderItemsDetails({
     if (!id || !itemId || photoAiBusy) return;
     setPhotoAiBusy(true);
     setPhotoAiError(null);
+    photoAiBaselineRef.current = Object.fromEntries(
+      pairs.map((pair) => [
+        pair.original.id,
+        (pair.upscaled ?? []).map((u) => u.id),
+      ]),
+    );
     try {
       const result = await startPhotoAi(id, itemId, {
         promptHint: hint?.trim() || undefined,
       });
       if (!result.enqueued) {
+        setPhotoAiBusy(false);
         setPhotoAiError(
           result.reason === 'active'
             ? 'Обработка уже выполняется'
@@ -171,13 +222,11 @@ export function OrderItemsDetails({
       }
       setShowPromptForm(false);
       setPromptHint('');
-      await reload();
     } catch (err) {
+      setPhotoAiBusy(false);
       setPhotoAiError(
         err instanceof Error ? err.message : 'Ошибка запуска обработки',
       );
-    } finally {
-      setPhotoAiBusy(false);
     }
   };
 
@@ -295,7 +344,7 @@ export function OrderItemsDetails({
                     primary={original.primary}
                   />
                 </div>
-                {upscaled.length > 0 && (
+                {upscaled.length > 0 ? (
                   <div>
                     <div className="mb-2 font-medium">Для печати (апскейл)</div>
                     <div className="grid grid-cols-2 gap-3">
@@ -330,7 +379,15 @@ export function OrderItemsDetails({
                       ))}
                     </div>
                   </div>
-                )}
+                ) : photoAiBusy ? (
+                  <div className="flex flex-col items-center justify-center gap-2 min-h-[180px]">
+                    <div
+                      className="w-10 h-10 rounded-full border-4 border-gray-200 border-t-gray-700 animate-spin"
+                      aria-hidden
+                    />
+                    <div className="text-sm text-gray-600">Обработка фото…</div>
+                  </div>
+                ) : null}
               </div>
               {data.approveNeeded && data.approvalStage && (
                 <p>{approvalStageLabel(data.approvalStage)}</p>
@@ -380,54 +437,59 @@ export function OrderItemsDetails({
                 </div>
               )}
               <div className="mt-3 flex flex-col gap-2">
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={`px-3 py-1 border rounded-md ${photoAiBusy ? 'opacity-60 cursor-wait' : 'cursor-pointer'}`}
-                    disabled={photoAiBusy}
-                    onClick={() => runPhotoAi()}
-                  >
-                    {photoAiBusy ? 'Обработка…' : 'Обработать фото'}
-                  </button>
-                  <button
-                    type="button"
-                    className={`px-3 py-1 border rounded-md ${photoAiBusy ? 'opacity-60 cursor-wait' : 'cursor-pointer'}`}
-                    disabled={photoAiBusy}
-                    onClick={() => {
-                      setShowPromptForm((v) => !v);
-                      setPhotoAiError(null);
-                    }}
-                  >
-                    С инструкцией
-                  </button>
-                </div>
-                {showPromptForm && (
-                  <div className="flex flex-col gap-2 max-w-md">
-                    <textarea
-                      className="border rounded-md p-2 text-sm min-h-[90px]"
-                      placeholder="Текст, из которого Claude составит промпт для улучшения"
-                      value={promptHint}
-                      disabled={photoAiBusy}
-                      onChange={(e) => setPromptHint(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className={`self-start px-3 py-1 border rounded-md ${photoAiBusy || !promptHint.trim() ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
-                      disabled={photoAiBusy || !promptHint.trim()}
-                      onClick={() => runPhotoAi(promptHint)}
-                    >
-                      Запустить с инструкцией
-                    </button>
-                  </div>
+                {photoAiBusy ? (
+                  upscaled.length > 0 ? (
+                    <div className="flex items-center gap-2 text-sm text-gray-600">
+                      <div
+                        className="w-5 h-5 rounded-full border-2 border-gray-200 border-t-gray-700 animate-spin shrink-0"
+                        aria-hidden
+                      />
+                      Обработка фото…
+                    </div>
+                  ) : null
+                ) : (
+                  <>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        className="px-3 py-1 border rounded-md cursor-pointer"
+                        onClick={() => runPhotoAi()}
+                      >
+                        Обработать фото
+                      </button>
+                      <button
+                        type="button"
+                        className="px-3 py-1 border rounded-md cursor-pointer"
+                        onClick={() => {
+                          setShowPromptForm((v) => !v);
+                          setPhotoAiError(null);
+                        }}
+                      >
+                        С инструкцией
+                      </button>
+                    </div>
+                    {showPromptForm && (
+                      <div className="flex flex-col gap-2 max-w-md">
+                        <textarea
+                          className="border rounded-md p-2 text-sm min-h-[90px]"
+                          placeholder="Дополнительные указания для обработки"
+                          value={promptHint}
+                          onChange={(e) => setPromptHint(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className={`self-start px-3 py-1 border rounded-md ${!promptHint.trim() ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                          disabled={!promptHint.trim()}
+                          onClick={() => runPhotoAi(promptHint)}
+                        >
+                          Запустить с инструкцией
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
                 {photoAiError && (
                   <div className="text-sm text-red-600">{photoAiError}</div>
-                )}
-                {upscaled.length === 0 && (
-                  <div className="text-xs text-gray-500">
-                    Claude → Grok → апскейл. Клиент получит превью после
-                    завершения.
-                  </div>
                 )}
               </div>
               {data.approved ? (
