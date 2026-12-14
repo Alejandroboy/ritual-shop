@@ -7,6 +7,19 @@ import { useAppStore } from '@state';
 
 type ItemAsset = { stage?: string };
 
+type BoardItem = {
+  approved?: boolean;
+  userActionNeeded?: boolean | null;
+  managerActionNeeded?: boolean | null;
+  assets?: ItemAsset[];
+  discussComments?: {
+    id: string;
+    text: string;
+    date: string;
+    userName?: string;
+  }[];
+};
+
 export function Board({
   itemId,
   userId,
@@ -26,7 +39,7 @@ export function Board({
   const me = useAppStore((s) => s.me);
 
   const { data, mutate } = useSWR(`/orders/${orderId}/items/${itemId}`, (u) =>
-    api(u),
+    api<BoardItem>(u),
   );
 
   function handleApproveClick() {
@@ -74,14 +87,8 @@ export function Board({
     }
   }
 
-  const comments = (data.discussComments ?? []) as {
-    id: string;
-    text: string;
-    date: string;
-    userName?: string;
-  }[];
-  const assets = (data.assets ?? []) as ItemAsset[];
-  const hasPreview = assets.some(
+  const comments = data.discussComments ?? [];
+  const hasPreview = (data.assets ?? []).some(
     (a) => a.stage === 'PROCESSED' || a.stage === 'RETOUCHED',
   );
   const isStaff =
