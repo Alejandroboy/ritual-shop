@@ -115,7 +115,9 @@ export function Board({
     (mode === 'auto' && !isStaffRole);
   const isStaffView = !isCustomerView;
   const showCustomerActions =
-    isCustomerView && !data.approved && (hasPreview || Boolean(data.userActionNeeded));
+    isCustomerView &&
+    !data.approved &&
+    (hasPreview || Boolean(data.userActionNeeded));
 
   const renderCommentForm = () => {
     return (
