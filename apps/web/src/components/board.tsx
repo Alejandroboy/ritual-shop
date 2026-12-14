@@ -25,9 +25,8 @@ export function Board({
   const updateApprove = useAppStore((s) => s.updateApprove);
   const me = useAppStore((s) => s.me);
 
-  const { data, mutate } = useSWR(
-    `/orders/${orderId}/items/${itemId}`,
-    (u) => api(u),
+  const { data, mutate } = useSWR(`/orders/${orderId}/items/${itemId}`, (u) =>
+    api(u),
   );
 
   function handleApproveClick() {
