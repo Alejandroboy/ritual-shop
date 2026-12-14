@@ -24,10 +24,13 @@ export function Board({
   itemId,
   userId,
   orderId,
+  mode = 'auto',
 }: {
   itemId: string;
   orderId: string;
   userId: string;
+  /** On account pages always use customer actions, even for ADMIN users. */
+  mode?: 'auto' | 'customer' | 'staff';
 }) {
   const [showForm, setShowForm] = React.useState(false);
   const [comment, setComment] = React.useState('');
@@ -38,8 +41,20 @@ export function Board({
   const updateApprove = useAppStore((s) => s.updateApprove);
   const me = useAppStore((s) => s.me);
 
-  const { data, mutate } = useSWR(`/orders/${orderId}/items/${itemId}`, (u) =>
-    api<BoardItem>(u),
+  const { data, mutate } = useSWR(
+    `/orders/${orderId}/items/${itemId}`,
+    (u) => api<BoardItem>(u),
+    {
+      refreshInterval: (latest) => {
+        if (!latest) return 3000;
+        const hasPreview = (latest.assets ?? []).some(
+          (a) => a.stage === 'PROCESSED' || a.stage === 'RETOUCHED',
+        );
+        if (!hasPreview) return 3000;
+        if (latest.userActionNeeded && !latest.approved) return 5000;
+        return 0;
+      },
+    },
   );
 
   function handleApproveClick() {
@@ -81,6 +96,7 @@ export function Board({
       });
       setComment('');
       setShowForm(false);
+      setDisapproveRetouch(false);
       await mutate();
     } finally {
       setSubmitting(false);
@@ -91,11 +107,15 @@ export function Board({
   const hasPreview = (data.assets ?? []).some(
     (a) => a.stage === 'PROCESSED' || a.stage === 'RETOUCHED',
   );
-  const isStaff =
+  const isStaffRole =
     me.role === 'ADMIN' || me.role === 'ADMIN_GOD' || me.role === 'MANAGER';
-  const isCustomer = me.role === 'CUSTOMER';
+  const isCustomerView =
+    mode === 'customer' ||
+    (mode === 'auto' && me.role === 'CUSTOMER') ||
+    (mode === 'auto' && !isStaffRole);
+  const isStaffView = !isCustomerView;
   const showCustomerActions =
-    isCustomer && !data.approved && (hasPreview || data.userActionNeeded);
+    isCustomerView && !data.approved && (hasPreview || Boolean(data.userActionNeeded));
 
   const renderCommentForm = () => {
     return (
@@ -119,19 +139,17 @@ export function Board({
 
   const renderNotesForm = () => {
     return (
-      <>
-        <div className="cursor-pointer mr-[15px] p-[15px] border rounded-xl block w-fit">
-          <label htmlFor="checkbox-disapprove" className="cursor-pointer">
-            <input
-              type="checkbox"
-              id="checkbox-disapprove"
-              checked={disapproveRetouch}
-              onChange={handleDisapproveClick}
-            />
-            &nbsp;Оставить комментарий
-          </label>
-        </div>
-      </>
+      <div className="cursor-pointer mr-[15px] p-[15px] border rounded-xl block w-fit">
+        <label htmlFor="checkbox-disapprove" className="cursor-pointer">
+          <input
+            type="checkbox"
+            id="checkbox-disapprove"
+            checked={disapproveRetouch}
+            onChange={handleDisapproveClick}
+          />
+          &nbsp;Оставить комментарий
+        </label>
+      </div>
     );
   };
 
@@ -169,7 +187,7 @@ export function Board({
     );
   };
 
-  if (!comments.length && !showForm && isStaff && !hasPreview) {
+  if (!comments.length && !showForm && isStaffView && !hasPreview) {
     return (
       <button
         onClick={() => setShowForm((prev) => !prev)}
@@ -180,11 +198,11 @@ export function Board({
     );
   }
 
-  if (showForm) {
+  if (showForm && isStaffView) {
     return renderCommentForm();
   }
 
-  if (!comments.length && !showCustomerActions && !isStaff) {
+  if (!comments.length && !showCustomerActions && !isStaffView) {
     return null;
   }
 
@@ -220,12 +238,12 @@ export function Board({
       )}
       <>{data.userActionNeeded && 'Ожидание ответа от пользователя'}</>
       <>{data.managerActionNeeded && 'Ожидание ответа от менеджера'}</>
-      {isCustomer
+      {isCustomerView
         ? showCustomerActions
           ? renderUserForm()
           : null
         : renderCommentForm()}
-      {isStaff && !comments.length && (
+      {isStaffView && !comments.length && (
         <button
           onClick={() => setShowForm(true)}
           className="px-3 py-1 border rounded-md cursor-pointer mt-2"

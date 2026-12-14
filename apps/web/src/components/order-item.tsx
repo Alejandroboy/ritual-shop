@@ -76,6 +76,16 @@ export const OrderItem = ({
     reload();
   }, [reload]);
 
+  const hasPreview = pairs.some((pair) => (pair.processed?.length ?? 0) > 0);
+
+  React.useEffect(() => {
+    if (!orderId || !id || hasPreview) return;
+    const interval = window.setInterval(() => {
+      void reload();
+    }, 3000);
+    return () => window.clearInterval(interval);
+  }, [orderId, id, hasPreview, reload]);
+
   const birthDate = dateOfBirth ? new Date(dateOfBirth) : undefined;
   const deathDay = dateOfDeath ? new Date(dateOfDeath) : undefined;
   const birthDateSecondPerson = dateOfBirth ? new Date(dateOfBirth) : undefined;

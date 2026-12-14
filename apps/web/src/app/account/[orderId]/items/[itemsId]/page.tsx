@@ -56,7 +56,12 @@ export default function AccountOrderDetailsPage() {
           </div>
         </div>
         <div className="w-[400px]">
-          <Board itemId={itemsId} orderId={orderId} userId={me.id} />
+          <Board
+            itemId={itemsId}
+            orderId={orderId}
+            userId={me.id}
+            mode="customer"
+          />
         </div>
       </div>
     </>
