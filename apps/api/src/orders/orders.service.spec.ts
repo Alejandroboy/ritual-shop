@@ -104,4 +104,18 @@ describe('OrdersService.checkout', () => {
       data: { fileName: 'ZO66-20261210-0002.jpg' },
     });
   });
+
+  it('still completes checkout when email sending fails', async () => {
+    email.orderPlacedAdmin.mockRejectedValue(new Error('Connection timeout'));
+    email.orderPlaced.mockRejectedValue(new Error('Connection timeout'));
+
+    await expect(
+      service.checkout('order-1', {
+        name: 'Shepard',
+        phone: '+79001234567',
+        email: 'shepardhero@gmail.com',
+        userId: 'user-1',
+      }),
+    ).resolves.toMatchObject({ id: 'order-1' });
+  });
 });

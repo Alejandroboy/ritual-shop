@@ -599,18 +599,22 @@ export class OrdersService {
         holeLabel: result.items?.holePattern || '',
         finishLabel: result.items?.finish || '',
       };
-      await this.email.orderPlacedAdmin('art-memory@yandex', order);
-      await this.email.orderPlaced(
-        result.customerEmail || '',
-        result.number || '',
-      );
+      // Notifications must not fail checkout (SMTP may be blocked on the host).
+      this.email
+        .orderPlacedAdmin('art-memory@yandex', order)
+        .catch(() => {});
+      this.email
+        .orderPlaced(result.customerEmail || '', result.number || '')
+        .catch(() => {});
     }
 
     if (user?.notifyChannel === 'TELEGRAM') {
-      await this.telegram.orderPlaced(user.telegramChatId, result.number);
+      this.telegram
+        .orderPlaced(user.telegramChatId, result.number)
+        .catch(() => {});
     }
     if (user?.notifyChannel === 'MAX') {
-      await this.max.orderPlaced(user.maxUserId, result.number);
+      this.max.orderPlaced(user.maxUserId, result.number).catch(() => {});
     }
 
     return result;
