@@ -140,6 +140,13 @@ export class PhotoAiProcessor extends WorkerHost {
         fileNameStem: `${orderNumber}-preview`,
       });
       this.log.log(`saved preview asset ${preview.id} for original ${assetId}`);
+
+      // Unlock client approve/comment as soon as preview exists (before upscale).
+      await this.notifyPreviewReady({
+        orderId,
+        itemId,
+        orderNumber,
+      });
     }
 
     if (!existingUpscaled) {
@@ -182,11 +189,14 @@ export class PhotoAiProcessor extends WorkerHost {
       );
     }
 
-    await this.notifyPreviewReady({
-      orderId,
-      itemId,
-      orderNumber,
-    });
+    // If preview already existed (upscale-only run), still ensure discuss/actions.
+    if (existingProcessed) {
+      await this.notifyPreviewReady({
+        orderId,
+        itemId,
+        orderNumber,
+      });
+    }
   }
 
   private async removeDerivatives(assetId: string) {

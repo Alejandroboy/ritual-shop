@@ -1,9 +1,11 @@
 'use client';
 
 import useSWR from 'swr';
-import { adminApiFetch } from '@utils';
+import { api } from '@utils';
 import React, { useState } from 'react';
 import { useAppStore } from '@state';
+
+type ItemAsset = { stage?: string };
 
 export function Board({
   itemId,
@@ -24,8 +26,8 @@ export function Board({
   const me = useAppStore((s) => s.me);
 
   const { data, mutate } = useSWR(
-    `/api/admin/orders/${orderId}/items/${itemId}`,
-    (u) => adminApiFetch(u).then((r) => r.json()),
+    `/orders/${orderId}/items/${itemId}`,
+    (u) => api(u),
   );
 
   function handleApproveClick() {
@@ -72,6 +74,22 @@ export function Board({
       setSubmitting(false);
     }
   }
+
+  const comments = (data.discussComments ?? []) as {
+    id: string;
+    text: string;
+    date: string;
+    userName?: string;
+  }[];
+  const assets = (data.assets ?? []) as ItemAsset[];
+  const hasPreview = assets.some(
+    (a) => a.stage === 'PROCESSED' || a.stage === 'RETOUCHED',
+  );
+  const isStaff =
+    me.role === 'ADMIN' || me.role === 'ADMIN_GOD' || me.role === 'MANAGER';
+  const isCustomer = me.role === 'CUSTOMER';
+  const showCustomerActions =
+    isCustomer && !data.approved && (hasPreview || data.userActionNeeded);
 
   const renderCommentForm = () => {
     return (
@@ -145,11 +163,7 @@ export function Board({
     );
   };
 
-  if (
-    !data.discussComments.length &&
-    !showForm &&
-    (me?.role === 'ADMIN' || me?.role === 'ADMIN_GOD' || me?.role === 'MANAGER')
-  ) {
+  if (!comments.length && !showForm && isStaff && !hasPreview) {
     return (
       <button
         onClick={() => setShowForm((prev) => !prev)}
@@ -164,48 +178,55 @@ export function Board({
     return renderCommentForm();
   }
 
-  if (data.discussComments.length) {
-    return (
-      <>
+  if (!comments.length && !showCustomerActions && !isStaff) {
+    return null;
+  }
+
+  return (
+    <>
+      {comments.length > 0 && (
         <div className="flex flex-col">
-          {(
-            data.discussComments as {
-              id: string;
-              text: string;
-              date: string;
-              userName?: string;
-            }[]
-          )
-            .toReversed()
-            .map((item) => {
-              const commentDate = new Date(item.date);
-              return (
-                <div
-                  key={item.id}
-                  className={`w-[300px] border rounded-3xl p-3 mb-[10px] 
+          {[...comments].reverse().map((item) => {
+            const commentDate = new Date(item.date);
+            return (
+              <div
+                key={item.id}
+                className={`w-[300px] border rounded-3xl p-3 mb-[10px] 
                   ${item.userName === me?.name ? 'bg-blue-200' : 'bg-green-200'}
                   ${item.userName === me?.name ? 'self-end' : 'self-start'}
                   `}
-                >
-                  <div className="font-bold">
-                    {commentDate.toLocaleString('ru-RU', {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric',
-                      minute: 'numeric',
-                      hour: 'numeric',
-                    })}
-                  </div>
-                  <div>{item.text}</div>
-                  <div className="text-gray-600">{item.userName}</div>
+              >
+                <div className="font-bold">
+                  {commentDate.toLocaleString('ru-RU', {
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                    minute: 'numeric',
+                    hour: 'numeric',
+                  })}
                 </div>
-              );
-            })}
+                <div>{item.text}</div>
+                <div className="text-gray-600">{item.userName}</div>
+              </div>
+            );
+          })}
         </div>
-        <>{data.userActionNeeded && 'Ожидание ответа от пользователя'}</>
-        <>{data.managerActionNeeded && 'Ожидание ответа от менеджера'}</>
-        {me?.role === 'CUSTOMER' ? renderUserForm() : renderCommentForm()}
-      </>
-    );
-  }
+      )}
+      <>{data.userActionNeeded && 'Ожидание ответа от пользователя'}</>
+      <>{data.managerActionNeeded && 'Ожидание ответа от менеджера'}</>
+      {isCustomer
+        ? showCustomerActions
+          ? renderUserForm()
+          : null
+        : renderCommentForm()}
+      {isStaff && !comments.length && (
+        <button
+          onClick={() => setShowForm(true)}
+          className="px-3 py-1 border rounded-md cursor-pointer mt-2"
+        >
+          Оставить сообщение для пользователя
+        </button>
+      )}
+    </>
+  );
 }
