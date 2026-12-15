@@ -9,13 +9,15 @@ import {
 import { Role } from '@prisma/client';
 
 export class AdminUpdateUserDto {
+  @IsOptional()
   @IsEmail()
-  email!: string;
+  email?: string;
 
+  @IsOptional()
   @IsString()
   @MinLength(6)
   @MaxLength(128)
-  password!: string;
+  password?: string;
 
   @IsOptional()
   @IsString()

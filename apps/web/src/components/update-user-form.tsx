@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { adminApiFetch, labelOf, roleLabels } from '@utils';
+import { adminApiFetch, generatePassword, labelOf, roleLabels } from '@utils';
 import { useAppStore } from '@state';
 
 type Role = 'ADMIN' | 'MANAGER' | 'CUSTOMER';
@@ -65,6 +65,12 @@ export default function UpdateUserForm({
     }
   }
 
+  function handleGeneratePassword() {
+    const password = generatePassword();
+    setForm((prev) => ({ ...prev, password }));
+    setType('text');
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -72,19 +78,24 @@ export default function UpdateUserForm({
     setPending(true);
 
     try {
+      const payload: Record<string, unknown> = {
+        email: form.email?.trim(),
+        name: form.name?.trim() || null,
+        phone: form.phone?.trim() || null,
+        legalName: form.legalName?.trim() || null,
+        address: form.address?.trim() || null,
+        inn: form.inn?.trim() || null,
+        delivery: form.delivery?.trim() || null,
+        role: form.role,
+      };
+      if (form.password.trim()) {
+        payload.password = form.password;
+      }
+
       const res = await adminApiFetch(`/api/admin/users/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: form.email?.trim(),
-          password: form.password,
-          name: form.name?.trim() || null,
-          phone: form.phone?.trim() || null,
-          legalName: form.legalName?.trim() || null,
-          address: form.address?.trim() || null,
-          inn: form.inn?.trim() || null,
-          role: form.role,
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) {
@@ -131,25 +142,39 @@ export default function UpdateUserForm({
           />
         </label>
 
-        <label className="block relative">
-          <span className="text-sm font-medium">Пароль</span>
+        <div className="block">
+          <span className="text-sm font-medium">
+            Пароль{' '}
+            <span className="font-normal text-gray-500">
+              (оставьте пустым, чтобы не менять)
+            </span>
+          </span>
           <input
             className="mt-1 w-full rounded-xl border p-3 outline-none"
             type={type}
-            required
             minLength={6}
             value={form.password}
             id="password"
             onChange={(e) => setForm({ ...form, password: e.target.value })}
-            placeholder="минимум 6 символов"
+            placeholder="новый пароль"
           />
-          <div
-            onClick={handleToggleType}
-            className="absolute top-[40px] right-[5px] cursor-pointer"
-          >
-            {type === 'password' ? 'Показать' : 'Скрыть'}
+          <div className="mt-2 flex gap-3 text-sm">
+            <button
+              type="button"
+              onClick={handleToggleType}
+              className="underline"
+            >
+              {type === 'password' ? 'Показать' : 'Скрыть'}
+            </button>
+            <button
+              type="button"
+              onClick={handleGeneratePassword}
+              className="underline"
+            >
+              Сгенерировать
+            </button>
           </div>
-        </label>
+        </div>
 
         <label className="block">
           <span className="text-sm font-medium">Имя</span>

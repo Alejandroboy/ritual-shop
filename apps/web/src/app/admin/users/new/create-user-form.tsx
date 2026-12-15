@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { adminApiFetch, labelOf, roleLabels } from '@utils';
+import { adminApiFetch, generatePassword, labelOf, roleLabels } from '@utils';
 import { useAppStore } from '@state';
 
 type Role = 'ADMIN' | 'MANAGER' | 'CUSTOMER';
@@ -39,6 +39,12 @@ export default function CreateUserForm() {
     } else {
       setType('password');
     }
+  }
+
+  function handleGeneratePassword() {
+    const password = generatePassword();
+    setForm((prev) => ({ ...prev, password }));
+    setType('text');
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -108,7 +114,7 @@ export default function CreateUserForm() {
           />
         </label>
 
-        <label className="block relative">
+        <div className="block">
           <span className="text-sm font-medium">Пароль</span>
           <input
             className="mt-1 w-full rounded-xl border p-3 outline-none"
@@ -120,13 +126,23 @@ export default function CreateUserForm() {
             onChange={(e) => setForm({ ...form, password: e.target.value })}
             placeholder="минимум 6 символов"
           />
-          <div
-            onClick={handleToggleType}
-            className="absolute top-[40px] right-[5px] cursor-pointer"
-          >
-            {type === 'password' ? 'Показать' : 'Скрыть'}
+          <div className="mt-2 flex gap-3 text-sm">
+            <button
+              type="button"
+              onClick={handleToggleType}
+              className="underline"
+            >
+              {type === 'password' ? 'Показать' : 'Скрыть'}
+            </button>
+            <button
+              type="button"
+              onClick={handleGeneratePassword}
+              className="underline"
+            >
+              Сгенерировать
+            </button>
           </div>
-        </label>
+        </div>
 
         <label className="block">
           <span className="text-sm font-medium">Имя</span>

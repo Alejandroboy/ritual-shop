@@ -9,8 +9,7 @@ import {
   UseGuards,
   DefaultValuePipe,
   ParseIntPipe,
-  NotFoundException,
-  BadRequestException,
+  Logger,
   Delete,
 } from '@nestjs/common';
 import { UsersService } from '../../users/users.service';
@@ -24,10 +23,16 @@ import {
   CurrentUser,
   type CurrentUserShape,
 } from '../../auth/decorators/current-user.decorator';
+import { EmailService } from '../../email/email.service';
 
 @Controller('admin/users')
 export class AdminUsersController {
-  constructor(private readonly usersService: UsersService) {}
+  private readonly log = new Logger(AdminUsersController.name);
+
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly email: EmailService,
+  ) {}
 
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles('ADMIN_GOD', 'ADMIN', 'MANAGER')
@@ -88,6 +93,36 @@ export class AdminUsersController {
       dto,
     });
     return { user: u };
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles('ADMIN_GOD', 'ADMIN', 'MANAGER')
+  @Post(':id/remind-password')
+  async remindPassword(
+    @Param('id') id: string,
+    @CurrentUser() user: CurrentUserShape,
+  ) {
+    const result = await this.usersService.adminRemindPassword({
+      targetUserId: id,
+      actorRole: user.role,
+    });
+
+    let emailSent = true;
+    try {
+      await this.email.passwordReminder(result.email, result.password);
+    } catch (e: any) {
+      emailSent = false;
+      this.log.error(
+        `password reminder email failed for ${result.email}`,
+        e?.stack || e,
+      );
+    }
+
+    return {
+      email: result.email,
+      password: result.password,
+      emailSent,
+    };
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard)

@@ -158,4 +158,16 @@ export class EmailService {
       `<p>Здравствуйте!</p><p>Превью обработанного фото по заказу <b>№${orderNumber}</b> готово.</p><p><a href="${previewUrl}">Открыть превью</a></p>`,
     );
   }
+
+  async passwordReminder(to: string, password: string) {
+    const link = this.webUrl
+      ? `<p>Вход: <a href="${this.webUrl}/login">${this.webUrl}/login</a></p>`
+      : '';
+    return this.send(
+      to,
+      'Данные для входа',
+      `<p>Здравствуйте!</p><p>Ваш новый пароль: <b>${password}</b></p>${link}<p>Рекомендуем сменить пароль после входа.</p>`,
+      `Здравствуйте!\n\nВаш новый пароль: ${password}\n\nРекомендуем сменить пароль после входа.`,
+    );
+  }
 }

@@ -9,6 +9,7 @@ import * as argon2 from 'argon2';
 import { AdminCreateUserDto } from './dto/admin-create-user.dto';
 import { MyOrdersQueryDto } from './dto/my-orders.query.dto';
 import { UserOrdersQueryDto } from './dto/user-orders.query.dto';
+import { generatePassword } from './generate-password';
 
 @Injectable()
 export class UsersService {
@@ -347,6 +348,37 @@ export class UsersService {
       }
       throw e;
     }
+  }
+
+  async adminRemindPassword(params: {
+    targetUserId: string;
+    actorRole: Role;
+  }) {
+    const { targetUserId, actorRole } = params;
+    const target = await this.findById(targetUserId);
+
+    if (target.role === Role.ADMIN_GOD && actorRole !== Role.ADMIN_GOD) {
+      throw new BadRequestException(
+        'Only ADMIN_GOD can reset ADMIN_GOD password',
+      );
+    }
+    if (actorRole === Role.MANAGER && target.role === Role.ADMIN) {
+      throw new BadRequestException(
+        'MANAGER cannot modify ADMIN critical fields',
+      );
+    }
+
+    const password = generatePassword();
+    const passwordHash = await argon2.hash(password, {
+      type: argon2.argon2id,
+    });
+
+    await this.prisma.user.update({
+      where: { id: targetUserId },
+      data: { passwordHash },
+    });
+
+    return { email: target.email, password, name: target.name };
   }
 
   async deleteUser(id: string, role: Role) {

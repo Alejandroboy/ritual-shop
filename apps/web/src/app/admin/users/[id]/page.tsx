@@ -60,6 +60,13 @@ function UserDetailsInner() {
   );
 
   const [loading, setLoading] = useState(false);
+  const [remindPending, setRemindPending] = useState(false);
+  const [remindError, setRemindError] = useState<string | null>(null);
+  const [remindedPassword, setRemindedPassword] = useState<{
+    password: string;
+    email: string;
+    emailSent: boolean;
+  } | null>(null);
 
   function goToPage(page: number) {
     const params = new URLSearchParams(sp.toString());
@@ -119,6 +126,34 @@ function UserDetailsInner() {
         await adminApiFetch(`/api/admin/users/${id}`).then((r) => r.json()),
         { revalidate: false },
       );
+    }
+  }
+
+  async function remindPassword() {
+    setRemindError(null);
+    setRemindedPassword(null);
+    setRemindPending(true);
+    try {
+      const res = await adminApiFetch(
+        `/api/admin/users/${id}/remind-password`,
+        { method: 'POST' },
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = Array.isArray(body?.message)
+          ? body.message.join('; ')
+          : body?.message || 'Не удалось напомнить пароль';
+        throw new Error(msg);
+      }
+      setRemindedPassword({
+        password: body.password,
+        email: body.email,
+        emailSent: Boolean(body.emailSent),
+      });
+    } catch (err: unknown) {
+      setRemindError(err instanceof Error ? err.message : 'Ошибка');
+    } finally {
+      setRemindPending(false);
     }
   }
 
@@ -318,12 +353,38 @@ function UserDetailsInner() {
               <div className="w-1/2">Изменен</div>
               <div className="w-1/2">{updatedAt.toLocaleString('ru-RU')}</div>
             </div>
-            <Link
-              href={`/admin/users/${id}/update`}
-              className="bg-[#f1f1f1] border rounded-md p-[10px] cursor-pointer inline-block"
-            >
-              Изменить
-            </Link>
+            <div className="mt-[10px] flex flex-wrap gap-2">
+              <Link
+                href={`/admin/users/${id}/update`}
+                className="bg-[#f1f1f1] border rounded-md p-[10px] cursor-pointer inline-block"
+              >
+                Изменить
+              </Link>
+              <button
+                type="button"
+                onClick={remindPassword}
+                disabled={remindPending}
+                className="bg-[#f1f1f1] border rounded-md p-[10px] cursor-pointer disabled:opacity-50"
+              >
+                {remindPending ? 'Отправляем…' : 'Напомнить пароль'}
+              </button>
+            </div>
+            {remindError && (
+              <p className="mt-2 text-sm text-red-600">{remindError}</p>
+            )}
+            {remindedPassword && (
+              <div className="mt-2 rounded-md border bg-[#f9f9f9] p-3 text-sm">
+                <p>
+                  Новый пароль для <b>{remindedPassword.email}</b>:{' '}
+                  <code className="select-all">{remindedPassword.password}</code>
+                </p>
+                <p className="mt-1 text-gray-600">
+                  {remindedPassword.emailSent
+                    ? 'Письмо с паролем отправлено пользователю.'
+                    : 'Пароль сохранён, но письмо отправить не удалось — передайте пароль вручную.'}
+                </p>
+              </div>
+            )}
           </div>
           {renderKontragent()}
         </div>
