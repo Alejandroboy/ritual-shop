@@ -350,10 +350,7 @@ export class UsersService {
     }
   }
 
-  async adminRemindPassword(params: {
-    targetUserId: string;
-    actorRole: Role;
-  }) {
+  async adminRemindPassword(params: { targetUserId: string; actorRole: Role }) {
     const { targetUserId, actorRole } = params;
     const target = await this.findById(targetUserId);
 

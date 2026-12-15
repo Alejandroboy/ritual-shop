@@ -376,7 +376,9 @@ function UserDetailsInner() {
               <div className="mt-2 rounded-md border bg-[#f9f9f9] p-3 text-sm">
                 <p>
                   Новый пароль для <b>{remindedPassword.email}</b>:{' '}
-                  <code className="select-all">{remindedPassword.password}</code>
+                  <code className="select-all">
+                    {remindedPassword.password}
+                  </code>
                 </p>
                 <p className="mt-1 text-gray-600">
                   {remindedPassword.emailSent
