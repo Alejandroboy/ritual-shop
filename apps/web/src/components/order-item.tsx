@@ -225,19 +225,30 @@ export const OrderItem = ({
               <div className="font-medium mt-3">Превью</div>
               <div className="grid grid-cols-2 gap-3 mt-2 mb-[15px]">
                 {processed.map((item) => (
-                  <AssetThumb
-                    key={item.id}
-                    asset={{
-                      id: item.id,
-                      originalName: item.originalName,
-                      contentType: item.contentType,
-                      thumbUrl: item.thumbUrl,
-                      viewUrl: item.viewUrl,
-                    }}
-                    size={140}
-                    primary={item.primary}
-                    hideDownload
-                  />
+                  <div key={item.id}>
+                    {item.createdAt && (
+                      <div className="text-xs text-gray-500 mb-1">
+                        {new Date(item.createdAt).toLocaleString('ru-RU', {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                          hour: 'numeric',
+                          minute: 'numeric',
+                        })}
+                      </div>
+                    )}
+                    <AssetThumb
+                      asset={{
+                        id: item.id,
+                        originalName: item.originalName,
+                        contentType: item.contentType,
+                        thumbUrl: item.thumbUrl,
+                        viewUrl: item.viewUrl,
+                      }}
+                      size={140}
+                      primary={item.primary}
+                    />
+                  </div>
                 ))}
               </div>
             </>
