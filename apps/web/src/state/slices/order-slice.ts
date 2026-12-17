@@ -22,6 +22,7 @@ export type OrderSlice = {
     orderId: string;
     userId: string;
     itemId?: string;
+    userName?: string;
   }) => Promise<OrderDetails>;
 
   updateComment: (args: {
@@ -107,14 +108,14 @@ export const createOrderSlice: OrderCreator = (set, get, _api): OrderSlice => ({
     });
   },
 
-  updateApprove: async ({ orderId, itemId, userId }) => {
+  updateApprove: async ({ orderId, itemId, userId, userName }) => {
     const updatedItem = await api<OrderDetails>(
       `/orders/${orderId}/items/${itemId}/approve`,
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ userId: userId }),
+        body: JSON.stringify({ userId, userName }),
       },
     );
 

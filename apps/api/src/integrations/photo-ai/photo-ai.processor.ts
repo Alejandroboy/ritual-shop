@@ -146,6 +146,7 @@ export class PhotoAiProcessor extends WorkerHost {
         orderId,
         itemId,
         orderNumber,
+        isNewPreview: true,
       });
     }
 
@@ -239,18 +240,29 @@ export class PhotoAiProcessor extends WorkerHost {
     );
   }
 
+  private static readonly PREVIEW_READY_TEXTS = [
+    'Превью фото готово',
+    'Новое превью фото готово',
+  ] as const;
+
   private async ensurePreviewDiscussComment(params: {
     orderId: string;
     itemId: string;
+    /** Post a chat message even if one already exists (reprocess). */
+    isNewPreview?: boolean;
   }) {
     const existing = await this.prisma.discussComment.findFirst({
       where: {
         orderItemId: params.itemId,
-        text: 'Превью фото готово',
+        text: { in: [...PhotoAiProcessor.PREVIEW_READY_TEXTS] },
       },
       select: { id: true },
     });
-    if (existing) return;
+    if (existing && !params.isNewPreview) return;
+
+    const text = existing
+      ? 'Новое превью фото готово'
+      : 'Превью фото готово';
 
     await this.prisma.orderItem.update({
       where: { id: params.itemId, orderId: params.orderId },
@@ -259,7 +271,7 @@ export class PhotoAiProcessor extends WorkerHost {
         managerActionNeeded: false,
         discussComments: {
           create: {
-            text: 'Превью фото готово',
+            text,
             userName: 'Администратор',
           },
         },
@@ -271,10 +283,12 @@ export class PhotoAiProcessor extends WorkerHost {
     orderId: string;
     itemId: string;
     orderNumber: string;
+    isNewPreview?: boolean;
   }) {
     await this.ensurePreviewDiscussComment({
       orderId: params.orderId,
       itemId: params.itemId,
+      isNewPreview: params.isNewPreview,
     });
 
     const order = await this.prisma.order.findUnique({

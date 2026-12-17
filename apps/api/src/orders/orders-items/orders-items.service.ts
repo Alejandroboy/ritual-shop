@@ -87,7 +87,22 @@ export class OrdersItemsService {
     });
   }
 
-  async updateApproval(orderId: string, itemId: string) {
+  async updateApproval(orderId: string, itemId: string, userName?: string) {
+    const order = await this.prismaService.order.findUnique({
+      where: { id: orderId },
+      select: {
+        orderNumber: true,
+        customerName: true,
+        customer: { select: { name: true } },
+      },
+    });
+
+    const commentUserName =
+      userName?.trim() ||
+      order?.customer?.name ||
+      order?.customerName ||
+      null;
+
     const result = await this.prismaService.orderItem.update({
       where: { id: itemId, orderId },
       data: {
@@ -95,10 +110,16 @@ export class OrdersItemsService {
         approvalStage: ApprovalStage.APPROVED,
         userActionNeeded: null,
         managerActionNeeded: null,
+        discussComments: {
+          create: {
+            text: 'Согласовано',
+            userName: commentUserName,
+          },
+        },
       },
     });
 
-    const { orderNumber } = await this.getOrderContacts(orderId);
+    const orderNumber = order?.orderNumber ?? orderId;
     this.email.itemApproved(ADMIN_EMAIL, orderNumber).catch(() => {});
 
     return result;

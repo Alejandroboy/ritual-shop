@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { OrdersItemsService } from './orders-items.service';
 import { UpdateCommentDto } from '../dto/update-comment.dto';
 import { AddCommentDto } from '../dto/add-comment.dto';
+import { ApproveDto } from '../dto/approve.dto';
 
 @Controller('admin/orders/:id/items')
 export class OrdersItemsAdminController {
@@ -28,8 +29,12 @@ export class OrdersItemsController {
   }
 
   @Patch(':itemId/approve')
-  approve(@Param('itemId') itemId: string, @Param('id') id: string) {
-    return this.ordersItemsService.updateApproval(id, itemId);
+  approve(
+    @Param('itemId') itemId: string,
+    @Param('id') id: string,
+    @Body() dto: ApproveDto,
+  ) {
+    return this.ordersItemsService.updateApproval(id, itemId, dto.userName);
   }
 
   @Patch(':itemId/discus')

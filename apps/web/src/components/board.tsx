@@ -65,7 +65,12 @@ export function Board({
   async function handleApproveSubmit() {
     try {
       setSubmitting(true);
-      await updateApprove({ orderId, userId, itemId });
+      await updateApprove({
+        orderId,
+        userId,
+        itemId,
+        userName: me?.name ?? undefined,
+      });
       setApprove(false);
       await mutate();
     } finally {

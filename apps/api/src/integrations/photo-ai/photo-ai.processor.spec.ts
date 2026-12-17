@@ -314,7 +314,12 @@ describe('PhotoAiProcessor', () => {
       }),
     });
     expect(prisma.discussComment.findFirst).toHaveBeenCalledWith({
-      where: { orderItemId: 'item-1', text: 'Превью фото готово' },
+      where: {
+        orderItemId: 'item-1',
+        text: {
+          in: ['Превью фото готово', 'Новое превью фото готово'],
+        },
+      },
       select: { id: true },
     });
     expect(prisma.orderItem.update).toHaveBeenCalledWith({
@@ -340,6 +345,49 @@ describe('PhotoAiProcessor', () => {
       'ZO66-20261208-0001',
       'https://ritual.example/account/order-1/items/item-1',
     );
+  });
+
+  it('posts a new preview-ready chat message when reprocessing with a hint', async () => {
+    prisma.orderItemAsset.findMany.mockResolvedValue([
+      {
+        id: 'old-p',
+        bucket: 'test-bucket',
+        key: 'old-preview.png',
+        thumbKey: null,
+      },
+    ]);
+    prisma.orderItemAsset.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(sourceAsset);
+    prisma.orderItemAsset.create
+      .mockResolvedValueOnce({ id: 'processed-2' })
+      .mockResolvedValueOnce({ id: 'upscaled-2' });
+    prisma.orderItemAsset.update.mockResolvedValue({});
+    prisma.discussComment.findFirst.mockResolvedValue({ id: 'comment-1' });
+
+    await processor.process(
+      job({
+        ...jobData,
+        force: true,
+        promptHint: 'убери пятна на лице',
+      }),
+    );
+
+    expect(prisma.orderItem.update).toHaveBeenCalledWith({
+      where: { id: 'item-1', orderId: 'order-1' },
+      data: {
+        userActionNeeded: true,
+        managerActionNeeded: false,
+        discussComments: {
+          create: {
+            text: 'Новое превью фото готово',
+            userName: 'Администратор',
+          },
+        },
+      },
+    });
+    expect(email.photoPreviewReady).toHaveBeenCalled();
   });
 
   it('only upscales when PROCESSED already exists', async () => {
