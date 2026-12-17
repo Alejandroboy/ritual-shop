@@ -98,10 +98,7 @@ export class OrdersItemsService {
     });
 
     const commentUserName =
-      userName?.trim() ||
-      order?.customer?.name ||
-      order?.customerName ||
-      null;
+      userName?.trim() || order?.customer?.name || order?.customerName || null;
 
     const result = await this.prismaService.orderItem.update({
       where: { id: itemId, orderId },

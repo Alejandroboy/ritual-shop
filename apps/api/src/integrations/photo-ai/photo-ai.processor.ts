@@ -260,9 +260,7 @@ export class PhotoAiProcessor extends WorkerHost {
     });
     if (existing && !params.isNewPreview) return;
 
-    const text = existing
-      ? 'Новое превью фото готово'
-      : 'Превью фото готово';
+    const text = existing ? 'Новое превью фото готово' : 'Превью фото готово';
 
     await this.prisma.orderItem.update({
       where: { id: params.itemId, orderId: params.orderId },
